@@ -9,16 +9,58 @@ export async function runCli(
 ): Promise<string> {
   const [cmd, ...rest] = argv;
 
-  if (!cmd || cmd === "help" || cmd === "--help") {
+  if (cmd === "-v" || cmd === "--version" || cmd === "version") {
+    return "mex v1.0.0 — Local GraphRAG Memory & Context Engine";
+  }
+
+  if (!cmd || cmd === "help" || cmd === "--help" || cmd === "-h") {
     return [
-      "mex — Local GraphRAG Memory & Context Engine",
-      "Commands:",
-      "  mex install                                         # One-time global setup (~/.local/bin/mex, ~/.agents/skills/mex, ~/.omp/agent/mcp.json)",
-      "  mex init [goal] [--harness omp,pi,claude,antigravity] # Initialize .vault/ + harness adapters in current project",
-      "  mex bootstrap                                       # Load 00-INDEX.md + latest session",
-      "  mex compact <json_payload>                          # Compact session to Obsidian .vault/ + Qdrant",
-      "  mex recall <query> [limit]                          # Semantic search in Qdrant + 1-hop wikilinks",
-      "  mex reindex                                         # Sync modified .vault/ chunks to Qdrant",
+      "mex — Local GraphRAG Memory & Context Engine for AI Coding Agents",
+      "",
+      "USAGE",
+      "  mex <command> [arguments] [options]",
+      "",
+      "COMMANDS",
+      "  install                      One-time global setup (~/.local/bin/mex, global skill, OMP MCP)",
+      "  init [goal]                  Initialize .vault/ and scaffold harness adapters for current project",
+      "  bootstrap                    Tier-1 session start: load project goal, decisions, and latest session",
+      "  compact <json_payload>       Tier-2 session end: save Markdown node, link graph, and sync to Qdrant",
+      "  recall <query> [limit]       Tier-2 recall: semantic search in Qdrant with 1-hop Obsidian links",
+      "  reindex                      Scan .vault/sessions/ and re-embed modified chunks via SHA-256 cache",
+      "",
+      "OPTIONS",
+      "  --harness <targets>          Harnesses to scaffold: omp,pi,claude,antigravity or all (default: all)",
+      "  --no-harness                 Initialize .vault/ only without scaffolding harness adapters",
+      "  -h, --help                   Display this help message",
+      "  -v, --version                Display version information",
+      "",
+      "EXAMPLES",
+      "  # Global setup (run once on machine)",
+      "  mex install",
+      "",
+      "  # Initialize in your project repository",
+      '  mex init "Build high-throughput payment gateway"',
+      '  mex init "Microservices API" --harness omp,claude',
+      "",
+      "  # Start session: load project context and last session state",
+      "  mex bootstrap",
+      "",
+      "  # Recall past architectural decisions and bug fixes",
+      '  mex recall "JWT refresh token rotation strategy" 5',
+      "",
+      "  # Compact working session at milestone completion",
+      "  mex compact '{\"title\":\"JWT Auth\",\"slug\":\"jwt\",\"summary\":\"Added JWT middleware\",\"decisions\":[\"Use HS256\"],\"open_tasks\":[],\"tags\":[\"auth\"],\"files_touched\":[\"src/auth.ts\"]}'",
+      "",
+      "ENVIRONMENT VARIABLES",
+      "  EMBEDDING_PROVIDER           \"ollama\" (default) | \"openai\" | \"gemini\"",
+      "  OLLAMA_BASE_URL              Local Ollama endpoint (default: http://localhost:11434)",
+      "  EMBEDDING_API_KEY            API key for online providers (OpenAI or Gemini)",
+      "  QDRANT_URL                   Qdrant REST endpoint (default: http://localhost:6333)",
+      "  QDRANT_COLLECTION            Qdrant collection name (default: mex_knowledge)",
+      "  MEX_PROJECT_ID               Project identifier (defaults to directory name)",
+      "",
+      "LEARN MORE",
+      "  Documentation & Guides: README.md",
     ].join("\n");
   }
 
