@@ -1,0 +1,105 @@
+export type EmbeddingProvider = "ollama" | "openai" | "gemini";
+export type EmbeddingMode = "local" | "online";
+export type SessionStatus = "completed" | "in-progress" | "blocked";
+
+export interface MexConfig {
+  projectId: string;
+  cwd: string;
+  embeddingProvider: EmbeddingProvider;
+  embeddingMode: EmbeddingMode;
+  embeddingApiKey: string;
+  embeddingModel: string;
+  embeddingDimensions: number;
+  ollamaBaseUrl: string;
+  qdrantUrl: string;
+  qdrantCollection: string;
+  qdrantApiKey?: string;
+}
+
+export interface SessionFrontmatter {
+  project: string;
+  session_id: string;
+  title: string;
+  date: string;
+  prev_session: string;
+  hub: string;
+  tags: string[];
+  files_touched: string[];
+  status: SessionStatus;
+}
+
+export interface CompactInput {
+  title: string;
+  slug: string;
+  summary: string;
+  decisions: string[];
+  open_tasks: string[];
+  tags: string[];
+  files_touched: string[];
+  related_nodes?: string[];
+  status?: SessionStatus;
+}
+
+export interface SessionNode {
+  meta: SessionFrontmatter;
+  body: string;
+  rawMarkdown: string;
+  filePath: string;
+  fileStem: string;
+}
+
+export interface KnowledgeChunk {
+  id: string;
+  projectId: string;
+  sessionId: string;
+  filePath: string;
+  title: string;
+  heading: string;
+  date: string;
+  tags: string[];
+  wikilinks: string[];
+  content: string;
+  contextualText: string;
+  contentHash: string;
+}
+
+export interface BootstrapResult {
+  projectId: string;
+  indexMarkdown: string;
+  decisionsMarkdown: string;
+  latestSession: SessionNode | null;
+}
+
+export interface RecallQuery {
+  query: string;
+  tags?: string[];
+  limit?: number;
+}
+
+export interface RecallHit {
+  score: number;
+  chunk: KnowledgeChunk;
+  neighborSummaries: Record<string, string>;
+}
+
+export interface RecallResult {
+  projectId: string;
+  query: string;
+  hits: RecallHit[];
+}
+
+export interface EmbedderPort {
+  readonly dimensions: number;
+  embedBatch(texts: string[]): Promise<number[][]>;
+}
+
+export interface VectorStorePort {
+  ensureCollection(dimensions: number): Promise<void>;
+  upsertChunks(chunks: KnowledgeChunk[], vectors: number[][]): Promise<void>;
+  search(
+    projectId: string,
+    queryVector: number[],
+    limit: number,
+    tags?: string[]
+  ): Promise<Array<{ score: number; chunk: KnowledgeChunk }>>;
+}

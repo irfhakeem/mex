@@ -1,0 +1,15 @@
+{
+  "name": "mex",
+  "version": "1.0.0",
+  "description": "Local GraphRAG Memory & Context Engine for AI Agents (Obsidian + Dual-Mode Embedding + Qdrant)",
+  "type": "module",
+  "bin": {
+    "mex": "./src/cli.ts",
+    "mex-mcp": "./src/mcp.ts"
+  },
+  "scripts": {
+    "test": "bun test",
+    "cli": "bun run src/cli.ts",
+    "mcp": "bun run src/mcp.ts"
+  }
+}
