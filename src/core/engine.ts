@@ -170,8 +170,17 @@ export class MexEngine {
 
     const node = await this.vault.writeCompactedSession(enrichedInput, now);
     const chunks = chunkSessionMarkdown(node.meta, node.body, node.filePath);
-    const { indexed, skippedUnchanged } =
-      await this.indexChunksWithCache(chunks);
+    let indexed = 0;
+    let skippedUnchanged = 0;
+    try {
+      const res = await this.indexChunksWithCache(chunks);
+      indexed = res.indexed;
+      skippedUnchanged = res.skippedUnchanged;
+    } catch (err) {
+      console.warn(
+        `[mex] Vector indexing skipped (${err instanceof Error ? err.message : String(err)}). Vault Markdown saved. Run 'mex reindex' when embedding provider is reachable.`
+      );
+    }
 
     return {
       node,
