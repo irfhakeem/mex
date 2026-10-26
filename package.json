@@ -10,6 +10,7 @@
   "scripts": {
     "test": "bun test",
     "cli": "bun run src/cli.ts",
-    "mcp": "bun run src/mcp.ts"
+    "mcp": "bun run src/mcp.ts",
+    "install:global": "bun run src/cli.ts install"
   }
 }

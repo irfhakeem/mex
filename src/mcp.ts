@@ -1,6 +1,7 @@
 import * as readline from "node:readline";
 import { loadConfig } from "./config";
 import { MexEngine } from "./core/engine";
+import { parseHarnessTargets } from "./harness/installer";
 import type { CompactInput, RecallQuery } from "./types";
 import { ProviderEmbedder } from "./vector/embedder";
 import { QdrantVectorStore } from "./vector/qdrant";
@@ -61,15 +62,20 @@ export function createDefaultEngine(
   });
 }
 
-const MEX_TOOLS = [
+const MEX_TOOLS: McpToolDef[] = [
   {
     name: "mex_init",
     description:
-      "Initialize .vault/ directory with 00-INDEX.md, decisions.md, and sessions/ for current project.",
+      "Initialize .vault/ directory (00-INDEX.md, decisions.md, sessions/) and multi-harness adapters (omp, pi, claude, antigravity) for current project.",
     inputSchema: {
       type: "object",
       properties: {
         goal: { type: "string", description: "Core project goal" },
+        harnesses: {
+          type: "string",
+          description:
+            "Comma-separated harness targets: omp,pi,claude,antigravity or all (default: all)",
+        },
       },
     },
   },
@@ -162,7 +168,11 @@ export async function handleMcpRequest(
 
       if (params.name === "mex_init") {
         const goalArg = typeof args.goal === "string" ? args.goal : undefined;
-        const res = await engine.init(goalArg);
+        const harnessArg =
+          typeof args.harnesses === "string" ? args.harnesses : "all";
+        const targets =
+          harnessArg === "none" ? undefined : parseHarnessTargets(harnessArg);
+        const res = await engine.init(goalArg, targets);
         return {
           jsonrpc: "2.0",
           id,

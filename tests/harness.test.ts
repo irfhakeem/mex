@@ -1,0 +1,159 @@
+import { describe, expect, test } from "bun:test";
+import * as fs from "node:fs";
+import * as os from "node:os";
+import * as path from "node:path";
+import {
+  installGlobalMex,
+  installProjectHarnesses,
+  parseHarnessTargets,
+} from "../src/harness/installer";
+
+describe("Multi-Harness Project Initializer & Global Installer", () => {
+  test("parseHarnessTargets parses comma-separated targets or 'all'", () => {
+    expect(parseHarnessTargets(undefined)).toEqual([
+      "omp",
+      "pi",
+      "claude",
+      "antigravity",
+    ]);
+    expect(parseHarnessTargets("all")).toEqual([
+      "omp",
+      "pi",
+      "claude",
+      "antigravity",
+    ]);
+    expect(parseHarnessTargets("omp,claude")).toEqual(["omp", "claude"]);
+  });
+
+  test("scaffolds omp, pi, claude, and antigravity adapters with idempotent merge", () => {
+    const tmpProject = fs.mkdtempSync(path.join(os.tmpdir(), "mex-harness-"));
+
+    // Pre-seed existing files to verify safe idempotent merge
+    fs.mkdirSync(path.join(tmpProject, ".omp"), { recursive: true });
+    fs.writeFileSync(
+      path.join(tmpProject, ".omp", "settings.json"),
+      JSON.stringify({ extensions: ["./extensions/project-harness"] }, null, 2),
+      "utf8"
+    );
+    fs.writeFileSync(
+      path.join(tmpProject, "AGENTS.md"),
+      "# Existing Project Rules\nKeep this section intact.\n",
+      "utf8"
+    );
+    fs.writeFileSync(
+      path.join(tmpProject, ".gitignore"),
+      "node_modules/\n",
+      "utf8"
+    );
+
+    const res1 = installProjectHarnesses({
+      cwd: tmpProject,
+      projectId: "demo-app",
+      mexRootDir: "/opt/mex",
+      harnesses: ["omp", "pi", "claude", "antigravity"],
+    });
+
+    expect(res1.harnessesInstalled).toEqual([
+      "omp",
+      "pi",
+      "claude",
+      "antigravity",
+    ]);
+
+    // 1. Verify .omp/settings.json preserved existing extension and added ./extensions/mex
+    const ompSettings = JSON.parse(
+      fs.readFileSync(path.join(tmpProject, ".omp", "settings.json"), "utf8")
+    );
+    expect(ompSettings.extensions).toEqual([
+      "./extensions/project-harness",
+      "./extensions/mex",
+    ]);
+
+    // 2. Verify .omp/extensions/mex/index.ts has before_agent_start auto-bootstrap and status bar
+    const ompExtCode = fs.readFileSync(
+      path.join(tmpProject, ".omp", "extensions", "mex", "index.ts"),
+      "utf8"
+    );
+    expect(ompExtCode).toContain('pi.on("before_agent_start"');
+    expect(ompExtCode).toContain('pi.on("session_start"');
+    expect(ompExtCode).toContain('pi.registerCommand("mex"');
+
+    // 3. Verify .pi/extensions/mex/index.ts exists
+    expect(
+      fs.existsSync(path.join(tmpProject, ".pi", "extensions", "mex", "index.ts"))
+    ).toBe(true);
+
+    // 4. Verify Claude .mcp.json, .claude/commands/mex.md, and CLAUDE.md
+    const mcpJson = JSON.parse(
+      fs.readFileSync(path.join(tmpProject, ".mcp.json"), "utf8")
+    );
+    expect(mcpJson.mcpServers.mex.args).toContain("/opt/mex/src/mcp.ts");
+    expect(
+      fs.existsSync(path.join(tmpProject, ".claude", "commands", "mex.md"))
+    ).toBe(true);
+    expect(fs.readFileSync(path.join(tmpProject, "CLAUDE.md"), "utf8")).toContain(
+      "<!-- MEX:START -->"
+    );
+
+    // 5. Verify Antigravity .agents/skills/mex/SKILL.md, .agents/rules/mex.md, and merged AGENTS.md
+    expect(
+      fs.existsSync(
+        path.join(tmpProject, ".agents", "skills", "mex", "SKILL.md")
+      )
+    ).toBe(true);
+    expect(
+      fs.existsSync(path.join(tmpProject, ".agents", "rules", "mex.md"))
+    ).toBe(true);
+    const agentsMd = fs.readFileSync(path.join(tmpProject, "AGENTS.md"), "utf8");
+    expect(agentsMd).toContain("Keep this section intact.");
+    expect(agentsMd).toContain("<!-- MEX:START -->");
+
+    // 6. Run a second time to verify idempotency (no duplicate blocks or array entries)
+    installProjectHarnesses({
+      cwd: tmpProject,
+      projectId: "demo-app",
+      mexRootDir: "/opt/mex",
+      harnesses: ["omp", "pi", "claude", "antigravity"],
+    });
+    const agentsMdAfter = fs.readFileSync(
+      path.join(tmpProject, "AGENTS.md"),
+      "utf8"
+    );
+    expect(agentsMdAfter.match(/<!-- MEX:START -->/g)?.length).toBe(1);
+    const ompSettingsAfter = JSON.parse(
+      fs.readFileSync(path.join(tmpProject, ".omp", "settings.json"), "utf8")
+    );
+    expect(ompSettingsAfter.extensions.length).toBe(2);
+  });
+
+  test("installGlobalMex installs launcher, global skill, and merges ~/.omp/agent/mcp.json", () => {
+    const fakeHome = fs.mkdtempSync(path.join(os.tmpdir(), "mex-home-"));
+    const ompAgentDir = path.join(fakeHome, ".omp", "agent");
+    fs.mkdirSync(ompAgentDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(ompAgentDir, "mcp.json"),
+      JSON.stringify(
+        {
+          mcpServers: {
+            browsermcp: { command: "npx", args: ["-y", "@browsermcp/mcp"] },
+          },
+        },
+        null,
+        2
+      ),
+      "utf8"
+    );
+
+    const globalRes = installGlobalMex({
+      homeDir: fakeHome,
+      mexRootDir: "/opt/mex",
+    });
+
+    expect(fs.existsSync(globalRes.binPath)).toBe(true);
+    expect(fs.existsSync(globalRes.globalSkillPath)).toBe(true);
+    const ompMcp = JSON.parse(fs.readFileSync(globalRes.ompMcpPath, "utf8"));
+    expect(ompMcp.mcpServers.browsermcp).toBeDefined();
+    expect(ompMcp.mcpServers.mex).toBeDefined();
+    expect(ompMcp.mcpServers.mex.args).toContain("/opt/mex/src/mcp.ts");
+  });
+});

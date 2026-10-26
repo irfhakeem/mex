@@ -1,4 +1,5 @@
 import { MexEngine } from "./core/engine";
+import { installGlobalMex, parseHarnessTargets } from "./harness/installer";
 import { createDefaultEngine } from "./mcp";
 import type { CompactInput } from "./types";
 
@@ -12,17 +13,42 @@ export async function runCli(
     return [
       "mex — Local GraphRAG Memory & Context Engine",
       "Commands:",
-      "  mex init [goal]",
-      "  mex bootstrap",
-      "  mex compact <json_payload>",
-      "  mex recall <query> [limit]",
-      "  mex reindex",
+      "  mex install                                         # One-time global setup (~/.local/bin/mex, ~/.agents/skills/mex, ~/.omp/agent/mcp.json)",
+      "  mex init [goal] [--harness omp,pi,claude,antigravity] # Initialize .vault/ + harness adapters in current project",
+      "  mex bootstrap                                       # Load 00-INDEX.md + latest session",
+      "  mex compact <json_payload>                          # Compact session to Obsidian .vault/ + Qdrant",
+      "  mex recall <query> [limit]                          # Semantic search in Qdrant + 1-hop wikilinks",
+      "  mex reindex                                         # Sync modified .vault/ chunks to Qdrant",
     ].join("\n");
   }
 
+  if (cmd === "install") {
+    const res = installGlobalMex();
+    return JSON.stringify(res, null, 2);
+  }
+
   if (cmd === "init") {
-    const goal = rest.join(" ").trim() || undefined;
-    const res = await engine.init(goal);
+    let harnessRaw: string | undefined = "all";
+    const goalParts: string[] = [];
+
+    for (let i = 0; i < rest.length; i++) {
+      const arg = rest[i];
+      if (arg === "--harness" || arg === "-h") {
+        harnessRaw = rest[i + 1] || "all";
+        i += 1;
+      } else if (arg.startsWith("--harness=")) {
+        harnessRaw = arg.slice("--harness=".length);
+      } else if (arg === "--no-harness") {
+        harnessRaw = "none";
+      } else {
+        goalParts.push(arg);
+      }
+    }
+
+    const goal = goalParts.join(" ").trim() || undefined;
+    const harnesses =
+      harnessRaw === "none" ? undefined : parseHarnessTargets(harnessRaw);
+    const res = await engine.init(goal, harnesses);
     return JSON.stringify(res, null, 2);
   }
 

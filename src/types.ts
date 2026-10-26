@@ -1,6 +1,7 @@
 export type EmbeddingProvider = "ollama" | "openai" | "gemini";
 export type EmbeddingMode = "local" | "online";
 export type SessionStatus = "completed" | "in-progress" | "blocked";
+export type HarnessTarget = "omp" | "pi" | "claude" | "antigravity";
 
 export interface MexConfig {
   projectId: string;

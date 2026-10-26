@@ -1,25 +1,51 @@
 # MEX — Memory & Context Engine for AI Agents
 
-Local GraphRAG memory engine combining **Obsidian Vaults (`.vault/*.md`)**, **Dual-Mode Embeddings (`local` Ollama or `online` OpenAI/Gemini)**, and **Local Qdrant** via CLI and MCP Server (`stdio`).
+Local GraphRAG memory engine combining **Obsidian Vaults (`.vault/*.md`)**, **Dual-Mode Embeddings (`local` Ollama or `online` OpenAI/Gemini)**, **Local Qdrant**, and **One-Command Multi-Harness Setup (`omp`, `pi`, `claude`, `antigravity`)**.
 
 Prevents AI Coding Agent **context rot** (losing project goals during long runs) and **session amnesia** (forgetting prior architectural decisions across sessions).
 
 ---
 
-## 1. Prerequisites & Setup
+## 1. Quick Start (One-Command Setup)
 
-### 1.1. Start Local Qdrant
-Run local Qdrant container on `:6333`:
+### Step 1: One-Time Global Install (On Your Machine)
+From the `mex` repository root, run:
+```bash
+./install.sh
+# or: bun run src/cli.ts install
+```
+This automatically:
+1. Installs the `mex` CLI wrapper at `~/.local/bin/mex`.
+2. Installs the global `/mex` skill at `~/.agents/skills/mex/SKILL.md`.
+3. Registers the `mex` MCP server inside `~/.omp/agent/mcp.json` (preserving existing MCP servers).
+
+### Step 2: Per-Project Initialization (1 Command in Any Repo)
+Inside any target project directory (or by typing `/mex init` inside your agent), run:
+```bash
+mex init "Build high-throughput payment gateway"
+# or choose specific harnesses:
+mex init "Build payment gateway" --harness omp,pi,claude,antigravity
+```
+`mex init` initializes `.vault/` (`00-INDEX.md`, `decisions.md`, `sessions/`) and safely scaffolds/merges harness adapters without overwriting existing project configs:
+
+| Harness Target | Generated / Merged Files | Capabilities Added |
+| --- | --- | --- |
+| **`omp` (Oh My Pi)** | `.omp/settings.json` + `.omp/extensions/mex/index.ts` | Auto-injects `.vault/00-INDEX.md` + latest session into `systemPrompt` on session start, displays `● 🧠 mex: sXX` status bar badge, registers `/mex` slash command. |
+| **`pi` (Pi Harness)** | `.pi/settings.json` + `.pi/extensions/mex/index.ts` | Same auto-bootstrap hook, status bar indicator, and `/mex` slash command. |
+| **`claude` (Claude Code)** | `.mcp.json` + `.claude/commands/mex.md` + `CLAUDE.md` | Mounts `mex` MCP `stdio` server, adds `/mex` slash command, merges `<!-- MEX:START -->` protocol block. |
+| **`antigravity` & Universal** | `.agents/skills/mex/SKILL.md` + `.agents/rules/mex.md` + `AGENTS.md` | Adds `/mex` skill and workspace memory rules (also read by Cursor, Codex, Gemini CLI, Zed). |
+
+---
+
+## 2. Qdrant & Dual-Mode Embedding Configuration
+
+### 2.1. Start Local Qdrant
 ```bash
 docker compose up -d
 ```
 
-### 1.2. Configure Embedding Provider (`.env`)
-Copy `.env.example` to `.env` and select either **Local (Ollama)** or **Online (OpenAI / Gemini)** mode:
-
-```bash
-cp .env.example .env
-```
+### 2.2. Configure Embedding Mode (`.env`)
+Copy `.env.example` to `.env` and choose **Local (Ollama)** or **Online (OpenAI / Gemini)**:
 
 #### Option A: Local Mode (Ollama — 100% Offline & Free)
 ```env
@@ -30,7 +56,6 @@ EMBEDDING_DIMENSIONS=768
 QDRANT_URL=http://localhost:6333
 QDRANT_COLLECTION=mex_knowledge
 ```
-*(Ensure model is pulled: `ollama pull nomic-embed-text`)*
 
 #### Option B: Online Mode (OpenAI — Low-Cost Cloud)
 ```env
@@ -54,90 +79,23 @@ QDRANT_COLLECTION=mex_knowledge
 
 ---
 
-## 2. CLI Usage
+## 3. CLI & Slash Commands
 
-Run commands inside any target project directory (or set `MEX_PROJECT_ID`):
-
-### Initialize `.vault/` in Project
-```bash
-bun run /path/to/mex/src/cli.ts init "Build high-throughput payment gateway"
-```
-Creates:
-- `.vault/00-INDEX.md` (Project Hub, Core Goal, Active Open Tasks, Session History)
-- `.vault/decisions.md` (Architectural Decision Records)
-- `.vault/sessions/` (Compacted session nodes)
-
-### Tier-1 Bootstrap (Start of Session)
-Loads `00-INDEX.md` + `decisions.md` + latest compacted session node (< 5ms, zero network calls):
-```bash
-bun run /path/to/mex/src/cli.ts bootstrap
-```
-
-### Compact Session (End of Session)
-Writes new `.vault/sessions/YYYY-MM-DD-sXX-<slug>.md` node, chains `prev_session` wikilink, updates `00-INDEX.md`, chunks by `##` headings with contextual prefix, and upserts vectors into Qdrant:
-```bash
-bun run /path/to/mex/src/cli.ts compact '{
-  "title": "JWT Auth & Rate Limiting",
-  "slug": "jwt-rate-limit",
-  "summary": "Implemented token bucket rate limiter and HS256 JWT middleware.",
-  "decisions": ["Limit 100 req/min per IP", "Store refresh tokens in Redis"],
-  "open_tasks": ["Add Redis failover test"],
-  "tags": ["auth", "security", "redis"],
-  "files_touched": ["src/middleware/auth.ts", "src/middleware/ratelimit.ts"],
-  "related_nodes": ["decisions"]
-}'
-```
-
-### Tier-2 Semantic + Graph Recall (On-Demand Memory Search)
-Embeds query, searches Qdrant filtered by `project_id`, and attaches 1-hop `[[wikilinks]]` summaries from `.vault/`:
-```bash
-bun run /path/to/mex/src/cli.ts recall "API throttling token bucket" 5
-```
-
-### Reindex Vault (After Manual Edits in Obsidian)
-Scans `.vault/sessions/*.md` and embeds only modified chunks (checked via SHA-256 hash cache in `.vault/.mex-cache.json`):
-```bash
-bun run /path/to/mex/src/cli.ts reindex
-```
-
----
-
-## 3. MCP Server Integration (Claude Code / Cursor / OMP)
-
-Add `mex` to your agent MCP configuration (`mcp.json` / `.mcp.json` / Claude Code settings):
-
-```json
-{
-  "mcpServers": {
-    "mex": {
-      "command": "bun",
-      "args": ["run", "/Users/irfhakeem/Documents/project/mex/src/mcp.ts"],
-      "env": {
-        "EMBEDDING_PROVIDER": "ollama",
-        "OLLAMA_BASE_URL": "http://localhost:11434",
-        "QDRANT_URL": "http://localhost:6333",
-        "QDRANT_COLLECTION": "mex_knowledge"
-      }
-    }
-  }
-}
-```
-
-### Exposed MCP Tools
-| Tool Name | Purpose |
-| --- | --- |
-| `mex_init` | Initialize `.vault/` directory (`00-INDEX.md`, `decisions.md`, `sessions/`) in current project. |
-| `mex_bootstrap` | **Tier-1 Session Start**: Load project goal, active tasks, and latest session node. |
-| `mex_compact` | **End-of-Session Compaction**: Write new session `.md` node, link graph edges, and sync vectors to Qdrant. |
-| `mex_recall` | **Tier-2 Deep Memory**: Semantic vector search in Qdrant + 1-hop Obsidian wikilink expansion. |
-| `mex_reindex` | Sync manual Obsidian `.md` edits to Qdrant with SHA-256 deduplication. |
+| Command | Agent Slash Equivalent | Description |
+| --- | --- | --- |
+| `mex install` | — | One-time global install (`~/.local/bin/mex`, `~/.agents/skills/mex`, `~/.omp/agent/mcp.json`). |
+| `mex init [goal] [--harness ...]` | `/mex init [goal]` | Initialize `.vault/` + harness adapters (`omp,pi,claude,antigravity`). |
+| `mex bootstrap` | `/mex bootstrap` | Tier-1 Session Start: print `00-INDEX.md` + latest session node. |
+| `mex compact '<json>'` | `/mex compact` | Write new `.vault/sessions/YYYY-MM-DD-sXX-<slug>.md` node, link graph edges, and embed chunks to Qdrant. |
+| `mex recall "<query>" [limit]` | `/mex recall <query>` | Tier-2 Semantic Search in Qdrant + 1-hop `[[wikilinks]]` summaries. |
+| `mex reindex` | `/mex reindex` | Sync manual Obsidian `.md` edits to Qdrant (skips unchanged SHA-256 chunks). |
 
 ---
 
 ## 4. Connecting Obsidian Graph View
 
 1. Open **Obsidian** -> **Open folder as vault**.
-2. Select your project's `.vault/` directory (or whole project directory).
+2. Select your project's `.vault/` directory.
 3. Press `Cmd/Ctrl + G` to open **Graph View**:
    - `00-INDEX` sits at the center hub.
    - `decisions` links architectural decisions across sessions.
@@ -145,20 +103,7 @@ Add `mex` to your agent MCP configuration (`mcp.json` / `.mcp.json` / Claude Cod
 
 ---
 
-## 5. Recommended `AGENTS.md` / `CLAUDE.md` Snippet for Target Projects
-
-Drop this snippet into any project's `AGENTS.md` or `CLAUDE.md`:
-
-```markdown
-## Memory & Context Protocol (MEX)
-1. **Session Start**: Call `mex_bootstrap` (or read `.vault/00-INDEX.md` + latest session in `.vault/sessions/`) before starting any task.
-2. **Deep Context Lookup**: When touching unfamiliar modules or checking past rationale, call `mex_recall` with a semantic query.
-3. **Session End / Compaction**: When finishing a milestone or asked to compact, call `mex_compact` with project-only summary, decisions, open tasks, tags, and touched files.
-```
-
----
-
-## 6. Running Tests
+## 5. Running Tests
 
 ```bash
 bun test

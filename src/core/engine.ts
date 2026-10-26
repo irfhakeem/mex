@@ -1,9 +1,11 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
+import { installProjectHarnesses } from "../harness/installer";
 import type {
   BootstrapResult,
   CompactInput,
   EmbedderPort,
+  HarnessTarget,
   KnowledgeChunk,
   RecallHit,
   RecallQuery,
@@ -77,9 +79,28 @@ export class MexEngine {
   }
 
   async init(
-    projectGoal?: string
-  ): Promise<{ vaultPath: string; indexPath: string }> {
-    return this.vault.initVault(projectGoal);
+    projectGoal?: string,
+    harnesses?: HarnessTarget[]
+  ): Promise<{
+    vaultPath: string;
+    indexPath: string;
+    harnessesInstalled?: HarnessTarget[];
+    filesWritten?: string[];
+  }> {
+    const vaultRes = await this.vault.initVault(projectGoal);
+    if (!harnesses || harnesses.length === 0) {
+      return vaultRes;
+    }
+    const harnessRes = installProjectHarnesses({
+      cwd: this.vault.cwd,
+      projectId: this.projectId,
+      harnesses,
+    });
+    return {
+      ...vaultRes,
+      harnessesInstalled: harnessRes.harnessesInstalled,
+      filesWritten: harnessRes.filesWritten,
+    };
   }
 
   async bootstrap(): Promise<BootstrapResult> {
