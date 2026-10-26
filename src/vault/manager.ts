@@ -47,7 +47,12 @@ export class VaultManager {
     }
 
     if (!fs.existsSync(this.indexPath)) {
-      const indexMd = this.buildIndexMarkdown(projectGoal, "none", [], []);
+      const indexMd = this.buildIndexMarkdown(
+        projectGoal,
+        "none",
+        ["- [ ] No pending open tasks."],
+        []
+      );
       fs.writeFileSync(this.indexPath, indexMd, "utf8");
     }
 
@@ -65,17 +70,96 @@ export class VaultManager {
       : "Maintain project knowledge and prevent context rot.";
   }
 
+  private extractExistingTasksFromIndex(): Array<{ text: string; done: boolean }> {
+    if (!fs.existsSync(this.indexPath)) return [];
+    const raw = fs.readFileSync(this.indexPath, "utf8");
+    const tasks: Array<{ text: string; done: boolean }> = [];
+    const lines = raw.split("\n");
+    let inTasksSection = false;
+
+    for (const line of lines) {
+      if (line.startsWith("## Active Open Tasks")) {
+        inTasksSection = true;
+        continue;
+      }
+      if (inTasksSection && line.startsWith("## ")) {
+        break;
+      }
+      if (inTasksSection) {
+        const m = line.match(/^-\s*\[([ xX])\]\s*(.*)$/);
+        if (m) {
+          const taskDesc = m[2].trim();
+          if (taskDesc && taskDesc !== "No pending open tasks.") {
+            tasks.push({
+              text: taskDesc,
+              done: m[1].toLowerCase() === "x",
+            });
+          }
+        }
+      }
+    }
+    return tasks;
+  }
+
+  private syncTasks(
+    existingTasks: Array<{ text: string; done: boolean }>,
+    newOpenTasks: string[],
+    sessionContext: { title: string; summary: string; files: string[] }
+  ): string[] {
+    const contextTerms = [
+      ...sessionContext.title.toLowerCase().split(/\s+/),
+      ...sessionContext.summary.toLowerCase().split(/\s+/),
+      ...sessionContext.files.map((f) => path.basename(f).toLowerCase()),
+    ].filter((t) => t.length > 2);
+
+    const merged = new Map<string, boolean>();
+
+    for (const t of existingTasks) {
+      if (t.done) {
+        merged.set(t.text, true);
+        continue;
+      }
+      const taskWords = t.text
+        .toLowerCase()
+        .split(/\s+/)
+        .filter((w) => w.length > 2);
+      const isFinished =
+        taskWords.length > 0 &&
+        taskWords.filter((w) => contextTerms.includes(w)).length >=
+          Math.min(2, taskWords.length);
+
+      if (isFinished) {
+        merged.set(t.text, true);
+      } else {
+        merged.set(t.text, false);
+      }
+    }
+
+    for (const openTask of newOpenTasks) {
+      if (!merged.has(openTask)) {
+        merged.set(openTask, false);
+      }
+    }
+
+    if (merged.size === 0) {
+      return ["- [ ] No pending open tasks."];
+    }
+
+    const lines: string[] = [];
+    for (const [text, done] of merged.entries()) {
+      lines.push(`- [${done ? "x" : " "}] ${text}`);
+    }
+    return lines;
+  }
+
   private buildIndexMarkdown(
     goal: string,
     latestSessionLink: string,
-    openTasks: string[],
+    taskLines: string[],
     sessions: SessionNode[]
   ): string {
-    const taskLines =
-      openTasks.length > 0
-        ? openTasks.map((t) => `- [ ] ${t}`)
-        : ["- [ ] No pending open tasks."];
-
+    const renderedTaskLines =
+      taskLines.length > 0 ? taskLines : ["- [ ] No pending open tasks."];
     const historyLines =
       sessions.length > 0
         ? [...sessions]
@@ -97,7 +181,7 @@ export class VaultManager {
       "- **Architecture Decisions**: [[decisions]]",
       "",
       "## Active Open Tasks",
-      ...taskLines,
+      ...renderedTaskLines,
       "",
       "## Session Node History",
       ...historyLines,
@@ -212,10 +296,20 @@ export class VaultManager {
 
     const allSessions = [...existing, newNode];
     const goal = this.extractGoalFromIndex();
+    const existingTasks = this.extractExistingTasksFromIndex();
+    const syncedTaskLines = this.syncTasks(
+      existingTasks,
+      input.open_tasks || [],
+      {
+        title: input.title,
+        summary: input.summary,
+        files: input.files_touched || [],
+      }
+    );
     const updatedIndex = this.buildIndexMarkdown(
       goal,
       `[[${fileStem}]]`,
-      input.open_tasks,
+      syncedTaskLines,
       allSessions
     );
     fs.writeFileSync(this.indexPath, updatedIndex, "utf8");
