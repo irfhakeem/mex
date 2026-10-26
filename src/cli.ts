@@ -142,8 +142,15 @@ export async function runCli(
   }
 
   if (cmd === "compact") {
-    const rawJson = rest.join(" ");
-    const parsed = JSON.parse(rawJson) as CompactInput;
+    const rawJson = rest.join(" ").trim();
+    let parsed: Partial<CompactInput> | undefined = undefined;
+    if (rawJson) {
+      try {
+        parsed = JSON.parse(rawJson) as CompactInput;
+      } catch {
+        parsed = { title: rawJson, summary: rawJson };
+      }
+    }
     const res = await engine.compact(parsed);
     return JSON.stringify(
       {

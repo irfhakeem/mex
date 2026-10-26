@@ -90,7 +90,7 @@ function buildSkillMarkdown(mexRootDir: string): string {
     "## Commands",
     `- \`/mex init [goal]\`: Run \`bun run ${mexRootDir}/src/cli.ts init "<goal>"\` to initialize \`.vault/\` and harness adapters (\`omp\`, \`pi\`, \`claude\`, \`antigravity\`).`,
     `- \`/mex bootstrap\`: Run \`bun run ${mexRootDir}/src/cli.ts bootstrap\` to load \`.vault/00-INDEX.md\` + latest session node.`,
-    `- \`/mex compact\`: Summarize current session (project-only facts, decisions, open tasks, touched files) and call \`mex_compact\` tool or \`bun run ${mexRootDir}/src/cli.ts compact '<json>'\`.`,
+    `- \`/mex compact\`: Compact current session into Obsidian .vault/ and Qdrant. Auto-extracts decisions, summary, and files from Git & OMP history when called without arguments (\`bun run ${mexRootDir}/src/cli.ts compact\`).`,
     `- \`/mex recall <query>\`: Call \`mex_recall\` tool or \`bun run ${mexRootDir}/src/cli.ts recall "<query>"\` to search Qdrant + 1-hop Obsidian links.`,
     `- \`/mex reindex\`: Run \`bun run ${mexRootDir}/src/cli.ts reindex\` to sync manual Obsidian edits to Qdrant.`,
     "",

@@ -91,10 +91,9 @@ const MEX_TOOLS: McpToolDef[] = [
   {
     name: "mex_compact",
     description:
-      "Compact current session into .vault/sessions/ Markdown node with YAML frontmatter + wikilinks and index chunks into Qdrant.",
+      "Compact current session into .vault/sessions/ Markdown node and sync chunks into Qdrant. If arguments are omitted, automatically extracts session title, summary, decisions, and touched files from Git and OMP history.",
     inputSchema: {
       type: "object",
-      required: ["title", "slug", "summary"],
       properties: {
         title: { type: "string" },
         slug: { type: "string" },
@@ -202,24 +201,28 @@ export async function handleMcpRequest(
       }
 
       if (params.name === "mex_compact") {
-        const input: CompactInput = {
-          title: String(args.title || "Untitled Session"),
-          slug: String(args.slug || "session"),
-          summary: String(args.summary || ""),
-          decisions: Array.isArray(args.decisions)
-            ? args.decisions.map(String)
-            : [],
-          open_tasks: Array.isArray(args.open_tasks)
-            ? args.open_tasks.map(String)
-            : [],
-          tags: Array.isArray(args.tags) ? args.tags.map(String) : [],
-          files_touched: Array.isArray(args.files_touched)
-            ? args.files_touched.map(String)
-            : [],
-          related_nodes: Array.isArray(args.related_nodes)
-            ? args.related_nodes.map(String)
-            : [],
-        };
+        const hasManualDetails = Boolean(args.title && args.summary);
+        const input: Partial<CompactInput> | undefined = hasManualDetails
+          ? {
+              title: String(args.title),
+              slug: String(args.slug || "session"),
+              summary: String(args.summary),
+              decisions: Array.isArray(args.decisions)
+                ? args.decisions.map(String)
+                : [],
+              open_tasks: Array.isArray(args.open_tasks)
+                ? args.open_tasks.map(String)
+                : [],
+              tags: Array.isArray(args.tags) ? args.tags.map(String) : [],
+              files_touched: Array.isArray(args.files_touched)
+                ? args.files_touched.map(String)
+                : [],
+              related_nodes: Array.isArray(args.related_nodes)
+                ? args.related_nodes.map(String)
+                : [],
+            }
+          : undefined;
+
         const res = await engine.compact(input);
         return {
           jsonrpc: "2.0",
