@@ -52,6 +52,19 @@ export function upsertMarkedBlock(
   if (!trimmed) return `${wrapped}\n`;
   return `${trimmed}\n\n${wrapped}\n`;
 }
+export function removeMarkedBlock(content: string): string {
+  const startIdx = content.indexOf(START_MARKER);
+  const endIdx = content.indexOf(END_MARKER);
+  if (startIdx !== -1 && endIdx !== -1 && endIdx > startIdx) {
+    const before = content.slice(0, startIdx).trimEnd();
+    const after = content.slice(endIdx + END_MARKER.length).trimStart();
+    if (!before && !after) return "";
+    if (!before) return `${after}\n`;
+    if (!after) return `${before}\n`;
+    return `${before}\n\n${after}\n`;
+  }
+  return content;
+}
 
 function buildMarkedRulesBlock(projectId: string, mexRootDir: string): string {
   return [
@@ -397,4 +410,221 @@ export function installGlobalMex(
     globalSkillPath,
     ompMcpPath,
   };
+}
+function safeRm(targetPath: string): boolean {
+  if (fs.existsSync(targetPath)) {
+    fs.rmSync(targetPath, { recursive: true, force: true });
+    return true;
+  }
+  return false;
+}
+
+function unmergeJsonSettingsExtensions(
+  settingsPath: string,
+  extensionEntry: string
+): boolean {
+  if (!fs.existsSync(settingsPath)) return false;
+  try {
+    const data = JSON.parse(fs.readFileSync(settingsPath, "utf8")) as Record<
+      string,
+      unknown
+    >;
+    if (Array.isArray(data.extensions)) {
+      const filtered = data.extensions.filter((e) => e !== extensionEntry);
+      if (filtered.length !== data.extensions.length) {
+        data.extensions = filtered;
+        fs.writeFileSync(
+          settingsPath,
+          `${JSON.stringify(data, null, 2)}\n`,
+          "utf8"
+        );
+        return true;
+      }
+    }
+  } catch {
+    return false;
+  }
+  return false;
+}
+
+function unmergeMcpJson(mcpPath: string, serverName: string = "mex"): boolean {
+  if (!fs.existsSync(mcpPath)) return false;
+  try {
+    const data = JSON.parse(fs.readFileSync(mcpPath, "utf8")) as Record<
+      string,
+      unknown
+    >;
+    if (data.mcpServers && typeof data.mcpServers === "object") {
+      const servers = data.mcpServers as Record<string, unknown>;
+      if (serverName in servers) {
+        delete servers[serverName];
+        fs.writeFileSync(mcpPath, `${JSON.stringify(data, null, 2)}\n`, "utf8");
+        return true;
+      }
+    }
+  } catch {
+    return false;
+  }
+  return false;
+}
+
+function removeLineFromFile(filePath: string, lineToRemove: string): boolean {
+  if (!fs.existsSync(filePath)) return false;
+  const content = fs.readFileSync(filePath, "utf8");
+  const lines = content.split("\n");
+  const filtered = lines.filter((l) => l.trim() !== lineToRemove.trim());
+  if (filtered.length !== lines.length) {
+    fs.writeFileSync(filePath, filtered.join("\n"), "utf8");
+    return true;
+  }
+  return false;
+}
+
+export interface UninstallProjectOptions {
+  cwd: string;
+  purgeVault?: boolean;
+}
+
+export interface UninstallProjectResult {
+  cleanedItems: string[];
+}
+
+export function uninstallProjectHarnesses(
+  opts: UninstallProjectOptions
+): UninstallProjectResult {
+  const cleanedItems: string[] = [];
+
+  // 1. .omp settings and extension
+  const ompSettings = path.join(opts.cwd, ".omp", "settings.json");
+  if (unmergeJsonSettingsExtensions(ompSettings, "./extensions/mex")) {
+    cleanedItems.push(".omp/settings.json (unregistered ./extensions/mex)");
+  }
+  const ompExtDir = path.join(opts.cwd, ".omp", "extensions", "mex");
+  if (safeRm(ompExtDir)) {
+    cleanedItems.push(".omp/extensions/mex");
+  }
+
+  // 2. .pi settings and extension
+  const piSettings = path.join(opts.cwd, ".pi", "settings.json");
+  if (unmergeJsonSettingsExtensions(piSettings, "./extensions/mex")) {
+    cleanedItems.push(".pi/settings.json (unregistered ./extensions/mex)");
+  }
+  const piExtDir = path.join(opts.cwd, ".pi", "extensions", "mex");
+  if (safeRm(piExtDir)) {
+    cleanedItems.push(".pi/extensions/mex");
+  }
+
+  // 3. .mcp.json and .claude commands
+  const mcpJson = path.join(opts.cwd, ".mcp.json");
+  if (unmergeMcpJson(mcpJson, "mex")) {
+    cleanedItems.push(".mcp.json (removed mex server)");
+  }
+  const claudeCmd = path.join(opts.cwd, ".claude", "commands", "mex.md");
+  if (safeRm(claudeCmd)) {
+    cleanedItems.push(".claude/commands/mex.md");
+  }
+
+  // 4. CLAUDE.md and AGENTS.md marked blocks
+  const claudeMd = path.join(opts.cwd, "CLAUDE.md");
+  if (fs.existsSync(claudeMd)) {
+    const raw = fs.readFileSync(claudeMd, "utf8");
+    const stripped = removeMarkedBlock(raw);
+    if (stripped !== raw) {
+      fs.writeFileSync(claudeMd, stripped, "utf8");
+      cleanedItems.push("CLAUDE.md (stripped MEX rules block)");
+    }
+  }
+
+  const agentsMd = path.join(opts.cwd, "AGENTS.md");
+  if (fs.existsSync(agentsMd)) {
+    const raw = fs.readFileSync(agentsMd, "utf8");
+    const stripped = removeMarkedBlock(raw);
+    if (stripped !== raw) {
+      fs.writeFileSync(agentsMd, stripped, "utf8");
+      cleanedItems.push("AGENTS.md (stripped MEX rules block)");
+    }
+  }
+
+  // 5. .agents skills and rules
+  const agentSkillDir = path.join(opts.cwd, ".agents", "skills", "mex");
+  if (safeRm(agentSkillDir)) {
+    cleanedItems.push(".agents/skills/mex");
+  }
+  const agentRule = path.join(opts.cwd, ".agents", "rules", "mex.md");
+  if (safeRm(agentRule)) {
+    cleanedItems.push(".agents/rules/mex.md");
+  }
+
+  // 6. .gitignore cleanup
+  const gitignore = path.join(opts.cwd, ".gitignore");
+  if (removeLineFromFile(gitignore, ".vault/.mex-cache.json")) {
+    cleanedItems.push(".gitignore (removed .vault/.mex-cache.json)");
+  }
+
+  // 7. Optional .vault purge
+  if (opts.purgeVault) {
+    const vaultDir = path.join(opts.cwd, ".vault");
+    if (safeRm(vaultDir)) {
+      cleanedItems.push(".vault (purged)");
+    }
+  }
+
+  return { cleanedItems };
+}
+
+export interface UninstallGlobalOptions {
+  homeDir?: string;
+}
+
+export interface UninstallGlobalResult {
+  removedPaths: string[];
+}
+
+export function uninstallGlobalMex(
+  opts: UninstallGlobalOptions = {}
+): UninstallGlobalResult {
+  const homeDir = opts.homeDir || os.homedir();
+  const removedPaths: string[] = [];
+
+  // 1. ~/.local/bin/mex
+  const binPath = path.join(homeDir, ".local", "bin", "mex");
+  if (safeRm(binPath)) {
+    removedPaths.push(binPath);
+  }
+
+  // 2. ~/.agents/skills/mex
+  const skillDir = path.join(homeDir, ".agents", "skills", "mex");
+  if (safeRm(skillDir)) {
+    removedPaths.push(skillDir);
+  }
+
+  // 3. Remove mex from ~/.omp/agent/mcp.json
+  const ompMcpPath = path.join(homeDir, ".omp", "agent", "mcp.json");
+  if (unmergeMcpJson(ompMcpPath, "mex")) {
+    removedPaths.push(`${ompMcpPath} (removed mex server)`);
+  }
+
+  return { removedPaths };
+}
+
+export interface UninstallAllOptions {
+  cwd?: string;
+  homeDir?: string;
+  purgeVault?: boolean;
+}
+
+export interface UninstallAllResult {
+  global: UninstallGlobalResult;
+  project?: UninstallProjectResult;
+}
+
+export function uninstallAll(
+  opts: UninstallAllOptions = {}
+): UninstallAllResult {
+  const global = uninstallGlobalMex({ homeDir: opts.homeDir });
+  const project = opts.cwd
+    ? uninstallProjectHarnesses({ cwd: opts.cwd, purgeVault: opts.purgeVault })
+    : undefined;
+
+  return { global, project };
 }

@@ -1,8 +1,13 @@
 import { MexEngine } from "./core/engine";
-import { installGlobalMex, parseHarnessTargets } from "./harness/installer";
+import {
+  installGlobalMex,
+  parseHarnessTargets,
+  uninstallAll,
+  uninstallGlobalMex,
+  uninstallProjectHarnesses,
+} from "./harness/installer";
 import { createDefaultEngine } from "./mcp";
 import type { CompactInput } from "./types";
-
 export async function runCli(
   argv: string[],
   engine: MexEngine = createDefaultEngine()
@@ -27,10 +32,15 @@ export async function runCli(
       "  compact <json_payload>       Tier-2 session end: save Markdown node, link graph, and sync to Qdrant",
       "  recall <query> [limit]       Tier-2 recall: semantic search in Qdrant with 1-hop Obsidian links",
       "  reindex                      Scan .vault/sessions/ and re-embed modified chunks via SHA-256 cache",
+      "  uninstall [options]          Clean and remove MEX from system and/or current project repository",
       "",
       "OPTIONS",
       "  --harness <targets>          Harnesses to scaffold: omp,pi,claude,antigravity or all (default: all)",
       "  --no-harness                 Initialize .vault/ only without scaffolding harness adapters",
+      "  --global                     Uninstall machine-wide setup only (~/.local/bin/mex, global skill, OMP MCP)",
+      "  --project                    Uninstall current project harness adapters and markers only",
+      "  --purge-vault                Also remove .vault/ directory during project uninstall",
+      "  --all                        Clean both machine-wide setup and current project (default for uninstall)",
       "  -h, --help                   Display this help message",
       "  -v, --version                Display version information",
       "",
@@ -51,6 +61,9 @@ export async function runCli(
       "  # Compact working session at milestone completion",
       "  mex compact '{\"title\":\"JWT Auth\",\"slug\":\"jwt\",\"summary\":\"Added JWT middleware\",\"decisions\":[\"Use HS256\"],\"open_tasks\":[],\"tags\":[\"auth\"],\"files_touched\":[\"src/auth.ts\"]}'",
       "",
+      "  # Clean and remove MEX completely from machine and current project",
+      "  mex uninstall --all --purge-vault",
+      "",
       "ENVIRONMENT VARIABLES",
       "  EMBEDDING_PROVIDER           \"ollama\" (default) | \"openai\" | \"gemini\"",
       "  OLLAMA_BASE_URL              Local Ollama endpoint (default: http://localhost:11434)",
@@ -66,6 +79,30 @@ export async function runCli(
 
   if (cmd === "install") {
     const res = installGlobalMex();
+    return JSON.stringify(res, null, 2);
+  }
+
+  if (cmd === "uninstall") {
+    const isGlobalOnly = rest.includes("--global");
+    const isProjectOnly = rest.includes("--project");
+    const purgeVault = rest.includes("--purge-vault");
+
+    if (isGlobalOnly) {
+      const res = uninstallGlobalMex();
+      return JSON.stringify(res, null, 2);
+    }
+    if (isProjectOnly) {
+      const res = uninstallProjectHarnesses({
+        cwd: engine.vault.cwd,
+        purgeVault,
+      });
+      return JSON.stringify(res, null, 2);
+    }
+
+    const res = uninstallAll({
+      cwd: engine.vault.cwd,
+      purgeVault,
+    });
     return JSON.stringify(res, null, 2);
   }
 

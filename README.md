@@ -89,7 +89,7 @@ QDRANT_COLLECTION=mex_knowledge
 | `mex compact '<json>'` | `/mex compact` | Write new `.vault/sessions/YYYY-MM-DD-sXX-<slug>.md` node, link graph edges, and embed chunks to Qdrant. |
 | `mex recall "<query>" [limit]` | `/mex recall <query>` | Tier-2 Semantic Search in Qdrant + 1-hop `[[wikilinks]]` summaries. |
 | `mex reindex` | `/mex reindex` | Sync manual Obsidian `.md` edits to Qdrant (skips unchanged SHA-256 chunks). |
-
+| `mex uninstall [options]` | — | Completely clean and remove MEX from system and/or project. |
 ---
 
 ## 4. Connecting Obsidian Graph View
@@ -103,7 +103,27 @@ QDRANT_COLLECTION=mex_knowledge
 
 ---
 
-## 5. Running Tests
+## 5. Uninstallation (Clean All Related with MEX)
+
+If you no longer need MEX and want to completely clean your machine and projects:
+
+### Complete Clean (Machine + Project)
+```bash
+./uninstall.sh --all --purge-vault
+# or: mex uninstall --all --purge-vault
+```
+
+### Options & Flags
+| Command / Flag | What It Cleans |
+| --- | --- |
+| `mex uninstall --global` | Removes `~/.local/bin/mex`, `~/.agents/skills/mex`, and removes `mex` from `~/.omp/agent/mcp.json`. |
+| `mex uninstall --project` | Cleans `.omp/extensions/mex`, `.pi/extensions/mex`, `.claude/commands/mex.md`, `.mcp.json`, `.agents/skills/mex`, `.agents/rules/mex.md`, and strips MEX marker blocks from `AGENTS.md` and `CLAUDE.md`. |
+| `mex uninstall --project --purge-vault` | Also permanently deletes the `.vault/` directory from the current project. |
+| `mex uninstall --all` | Cleans both global setup and current project (without deleting `.vault/` unless `--purge-vault` is added). |
+
+---
+
+## 6. Running Tests
 
 ```bash
 bun test

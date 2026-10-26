@@ -50,4 +50,23 @@ describe("MCP Server & CLI", () => {
     const cliOut = await runCli(["bootstrap"], engine);
     expect(cliOut).toContain("Test MCP Goal");
   });
+
+  test("executes mex uninstall --project --purge-vault via CLI", async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "mex-cli-uninst-"));
+    const engine = new MexEngine({
+      cwd: tmpDir,
+      projectId: "uninst-test",
+      embedder: new DeterministicMockEmbedder(64),
+      vectorStore: new InMemoryVectorStore(),
+    });
+
+    await runCli(["init", "Sample Goal", "--harness", "omp"], engine);
+    expect(fs.existsSync(path.join(tmpDir, ".vault"))).toBe(true);
+    expect(fs.existsSync(path.join(tmpDir, ".omp", "extensions", "mex"))).toBe(true);
+
+    const out = await runCli(["uninstall", "--project", "--purge-vault"], engine);
+    expect(out).toContain(".vault (purged)");
+    expect(fs.existsSync(path.join(tmpDir, ".vault"))).toBe(false);
+    expect(fs.existsSync(path.join(tmpDir, ".omp", "extensions", "mex"))).toBe(false);
+  });
 });

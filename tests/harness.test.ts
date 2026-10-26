@@ -6,8 +6,9 @@ import {
   installGlobalMex,
   installProjectHarnesses,
   parseHarnessTargets,
+  uninstallGlobalMex,
+  uninstallProjectHarnesses,
 } from "../src/harness/installer";
-
 describe("Multi-Harness Project Initializer & Global Installer", () => {
   test("parseHarnessTargets parses comma-separated targets or 'all'", () => {
     expect(parseHarnessTargets(undefined)).toEqual([
@@ -155,5 +156,88 @@ describe("Multi-Harness Project Initializer & Global Installer", () => {
     expect(ompMcp.mcpServers.browsermcp).toBeDefined();
     expect(ompMcp.mcpServers.mex).toBeDefined();
     expect(ompMcp.mcpServers.mex.args).toContain("/opt/mex/src/mcp.ts");
+  });
+
+  test("uninstallGlobalMex cleans launcher, global skill, and removes mex from ~/.omp/agent/mcp.json", () => {
+    const fakeHome = fs.mkdtempSync(path.join(os.tmpdir(), "mex-uninst-home-"));
+    const ompAgentDir = path.join(fakeHome, ".omp", "agent");
+    fs.mkdirSync(ompAgentDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(ompAgentDir, "mcp.json"),
+      JSON.stringify(
+        {
+          mcpServers: {
+            browsermcp: { command: "npx", args: ["-y", "@browsermcp/mcp"] },
+          },
+        },
+        null,
+        2
+      ),
+      "utf8"
+    );
+
+    const globalRes = installGlobalMex({
+      homeDir: fakeHome,
+      mexRootDir: "/opt/mex",
+    });
+    expect(fs.existsSync(globalRes.binPath)).toBe(true);
+
+    const uninstRes = uninstallGlobalMex({ homeDir: fakeHome });
+    expect(fs.existsSync(globalRes.binPath)).toBe(false);
+    expect(fs.existsSync(globalRes.globalSkillPath)).toBe(false);
+    const ompMcpAfter = JSON.parse(fs.readFileSync(globalRes.ompMcpPath, "utf8"));
+    expect(ompMcpAfter.mcpServers.browsermcp).toBeDefined();
+    expect(ompMcpAfter.mcpServers.mex).toBeUndefined();
+    expect(uninstRes.removedPaths.length).toBeGreaterThan(0);
+  });
+
+  test("uninstallProjectHarnesses removes harness adapters and strips marked blocks from AGENTS.md/CLAUDE.md", () => {
+    const tmpProject = fs.mkdtempSync(path.join(os.tmpdir(), "mex-uninst-proj-"));
+    fs.mkdirSync(path.join(tmpProject, ".omp"), { recursive: true });
+    fs.writeFileSync(
+      path.join(tmpProject, ".omp", "settings.json"),
+      JSON.stringify({ extensions: ["./extensions/project-harness"] }, null, 2),
+      "utf8"
+    );
+    fs.writeFileSync(
+      path.join(tmpProject, "AGENTS.md"),
+      "# Existing Project Rules\nKeep this section intact.\n",
+      "utf8"
+    );
+
+    installProjectHarnesses({
+      cwd: tmpProject,
+      projectId: "demo-app",
+      mexRootDir: "/opt/mex",
+      harnesses: ["omp", "pi", "claude", "antigravity"],
+    });
+
+    // Create a dummy .vault dir to test purge
+    fs.mkdirSync(path.join(tmpProject, ".vault", "sessions"), { recursive: true });
+    fs.writeFileSync(path.join(tmpProject, ".vault", "00-INDEX.md"), "# Index", "utf8");
+
+    const uninstRes = uninstallProjectHarnesses({
+      cwd: tmpProject,
+      purgeVault: true,
+    });
+
+    expect(fs.existsSync(path.join(tmpProject, ".vault"))).toBe(false);
+    expect(fs.existsSync(path.join(tmpProject, ".omp", "extensions", "mex"))).toBe(false);
+    expect(fs.existsSync(path.join(tmpProject, ".pi", "extensions", "mex"))).toBe(false);
+    expect(fs.existsSync(path.join(tmpProject, ".claude", "commands", "mex.md"))).toBe(false);
+    expect(fs.existsSync(path.join(tmpProject, ".agents", "skills", "mex"))).toBe(false);
+    expect(fs.existsSync(path.join(tmpProject, ".agents", "rules", "mex.md"))).toBe(false);
+
+    // Check that existing settings in .omp/settings.json preserved original extensions
+    const ompSettings = JSON.parse(
+      fs.readFileSync(path.join(tmpProject, ".omp", "settings.json"), "utf8")
+    );
+    expect(ompSettings.extensions).toEqual(["./extensions/project-harness"]);
+
+    // Check AGENTS.md preserved original rules and stripped MEX block
+    const agentsMd = fs.readFileSync(path.join(tmpProject, "AGENTS.md"), "utf8");
+    expect(agentsMd).toContain("Keep this section intact.");
+    expect(agentsMd).not.toContain("<!-- MEX:START -->");
+    expect(uninstRes.cleanedItems.length).toBeGreaterThan(0);
   });
 });
