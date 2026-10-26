@@ -1,0 +1,15 @@
+# Design & planning reference docs (local dev only)
+PRD.md
+ARCHITECTURE.md
+PLAN.md
+AGENTS.md
+docs/
+.vault/
+.superpowers/
+
+# Environment & local runtime data
+.env
+.env.local
+node_modules/
+qdrant_data/
+.DS_Store
