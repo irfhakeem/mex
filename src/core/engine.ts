@@ -1,6 +1,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { installProjectHarnesses } from "../harness/installer";
+import { buildAutoCompactInput } from "../vault/extractor";
 import type {
   BootstrapResult,
   CompactInput,
@@ -106,16 +107,68 @@ export class MexEngine {
   async bootstrap(): Promise<BootstrapResult> {
     return this.vault.bootstrap();
   }
+  async findSemanticRelatedSessions(
+    text: string,
+    minSimilarity: number = 0.35,
+    limit: number = 3
+  ): Promise<string[]> {
+    try {
+      await this.vectorStore.ensureCollection(this.embedder.dimensions);
+      const [queryVector] = await this.embedder.embedBatch([text]);
+      const hits = await this.vectorStore.search(
+        this.projectId,
+        queryVector,
+        limit * 3
+      );
+      const related = new Set<string>();
+      for (const hit of hits) {
+        if (hit.score >= minSimilarity) {
+          const stem = path.basename(hit.chunk.filePath, ".md");
+          if (stem) {
+            related.add(stem);
+          }
+        }
+      }
+      return Array.from(related).slice(0, limit);
+    } catch {
+      return [];
+    }
+  }
 
   async compact(
-    input: CompactInput,
+    input?: Partial<CompactInput>,
     now?: Date
   ): Promise<{
     node: SessionNode;
     indexedChunks: number;
     skippedUnchanged: number;
   }> {
-    const node = await this.vault.writeCompactedSession(input, now);
+    const baseInput: CompactInput =
+      input && input.title && input.summary
+        ? (input as CompactInput)
+        : {
+            ...buildAutoCompactInput({ cwd: this.vault.cwd }),
+            ...input,
+          };
+
+    // Discover semantic related sessions from prior vector knowledge
+    const queryText = `${baseInput.title} ${baseInput.summary} ${(baseInput.decisions || []).join(" ")}`;
+    const semanticRelated = await this.findSemanticRelatedSessions(
+      queryText,
+      0.35,
+      3
+    );
+
+    // Merge with user-supplied related_nodes (if any), deduplicating
+    const mergedRelated = Array.from(
+      new Set([...(baseInput.related_nodes || []), ...semanticRelated])
+    );
+    const enrichedInput: CompactInput = {
+      ...baseInput,
+      related_nodes: mergedRelated,
+    };
+
+    const node = await this.vault.writeCompactedSession(enrichedInput, now);
     const chunks = chunkSessionMarkdown(node.meta, node.body, node.filePath);
     const { indexed, skippedUnchanged } =
       await this.indexChunksWithCache(chunks);
