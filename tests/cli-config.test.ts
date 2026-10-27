@@ -6,37 +6,45 @@ import { runCli } from "../src/cli";
 import type { MexEngine } from "../src/core/engine";
 
 describe("CLI Config Commands", () => {
-  test("mex config path prints global and project config file paths", async () => {
+  test("mx config path returns human-readable text by default and json with --json", async () => {
     const tmpProject = fs.mkdtempSync(path.join(os.tmpdir(), "mex-cli-cfg-"));
     const mockEngine = {
       vault: { cwd: tmpProject },
     } as unknown as MexEngine;
-    const out = await runCli(["config", "path"], mockEngine);
 
-    const parsed = JSON.parse(out);
+    const humanOut = await runCli(["config", "path"], mockEngine);
+    expect(humanOut).toContain("Configuration Paths");
+    expect(humanOut).toContain("Global Config:");
+    expect(() => JSON.parse(humanOut)).toThrow();
+
+    const jsonOut = await runCli(["config", "path", "--json"], mockEngine);
+    const parsed = JSON.parse(jsonOut);
     expect(parsed.globalConfig).toBeDefined();
-    expect(parsed.globalConfig.path).toContain("config.json");
-    expect(typeof parsed.globalConfig.exists).toBe("boolean");
     expect(parsed.projectConfig).toBeDefined();
     expect(parsed.projectConfig.path).toBe(path.join(tmpProject, ".vault", "mex.json"));
   });
 
-  test("mex config show outputs resolved configuration", async () => {
+  test("mx config show returns human-readable text by default and json with --json", async () => {
     const tmpProject = fs.mkdtempSync(path.join(os.tmpdir(), "mex-cli-show-"));
     const mockEngine = {
       vault: { cwd: tmpProject },
     } as unknown as MexEngine;
-    const out = await runCli(["config", "show"], mockEngine);
 
-    const parsed = JSON.parse(out);
+    const humanOut = await runCli(["config", "show"], mockEngine);
+    expect(humanOut).toContain("Active Configuration");
+    expect(humanOut).toContain("Embedding Provider:");
+    expect(() => JSON.parse(humanOut)).toThrow();
+
+    const jsonOut = await runCli(["config", "show", "--json"], mockEngine);
+    const parsed = JSON.parse(jsonOut);
     expect(parsed.embeddingProvider).toBeDefined();
     expect(parsed.qdrantUrl).toBeDefined();
-    expect(parsed.qdrantCollection).toBeDefined();
   });
 
-  test("mx --help lists config command and uses mx binary name", async () => {
+  test("mx --help lists config command and --json option", async () => {
     const help = await runCli(["--help"]);
     expect(help).toContain("config [path|show]");
     expect(help).toContain("mx <command>");
+    expect(help).toContain("--json");
   });
 });

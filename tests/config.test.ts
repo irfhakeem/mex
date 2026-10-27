@@ -10,7 +10,9 @@ import {
 } from "../src/config";
 describe("loadConfig", () => {
   test("defaults to local ollama provider when EMBEDDING_PROVIDER is omitted or ollama", () => {
-    const cfg = loadConfig({}, "/Users/dev/tiny-route");
+    const cfg = loadConfig({}, "/Users/dev/tiny-route", {
+      globalConfigPath: "/non-existent/config.json",
+    });
     expect(cfg.projectId).toBe("tiny-route");
     expect(cfg.embeddingProvider).toBe("ollama");
     expect(cfg.embeddingMode).toBe("local");
@@ -24,7 +26,8 @@ describe("loadConfig", () => {
   test("loads online openai and gemini defaults properly", () => {
     const oai = loadConfig(
       { EMBEDDING_PROVIDER: "openai", EMBEDDING_API_KEY: "sk-test" },
-      "/Users/dev/tiny-route"
+      "/Users/dev/tiny-route",
+      { globalConfigPath: "/non-existent/config.json" }
     );
     expect(oai.embeddingProvider).toBe("openai");
     expect(oai.embeddingMode).toBe("online");
@@ -33,7 +36,8 @@ describe("loadConfig", () => {
 
     const gem = loadConfig(
       { EMBEDDING_PROVIDER: "gemini", EMBEDDING_API_KEY: "gem-key" },
-      "/Users/dev/tiny-route"
+      "/Users/dev/tiny-route",
+      { globalConfigPath: "/non-existent/config.json" }
     );
     expect(gem.embeddingProvider).toBe("gemini");
     expect(gem.embeddingMode).toBe("online");

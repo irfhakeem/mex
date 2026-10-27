@@ -1,4 +1,14 @@
 import * as fs from "node:fs";
+import {
+  formatCompactOutput,
+  formatConfigPathOutput,
+  formatConfigShowOutput,
+  formatInitOutput,
+  formatInstallOutput,
+  formatRecallOutput,
+  formatReindexOutput,
+  formatUninstallOutput,
+} from "./cli/formatters";
 import { getGlobalConfigPath, getProjectConfigPath, loadConfig } from "./config";
 import { MexEngine } from "./core/engine";
 import {
@@ -14,7 +24,9 @@ export async function runCli(
   argv: string[],
   engine: MexEngine = createDefaultEngine()
 ): Promise<string> {
-  const [cmd, ...rest] = argv;
+  const isJson = argv.includes("--json");
+  const filteredArgv = argv.filter((a) => a !== "--json");
+  const [cmd, ...rest] = filteredArgv;
 
   if (cmd === "-v" || cmd === "--version" || cmd === "version") {
     return "mex v1.0.0 — Local GraphRAG Memory & Context Engine";
@@ -44,35 +56,34 @@ export async function runCli(
       "  --project                    Uninstall current project harness adapters and markers only",
       "  --purge-vault                Also remove .vault/ directory during project uninstall",
       "  --all                        Clean both machine-wide setup and current project (default for uninstall)",
+      "  --json                       Output structured JSON instead of formatted text",
       "  -h, --help                   Display this help message",
       "  -v, --version                Display version information",
       "",
       "EXAMPLES",
-      "  # Global setup (run once on machine)",
+      "  # 1. One-time setup on your machine",
       "  mx install",
       "",
-      "  # Initialize in your project repository",
+      "  # 2. Initialize in your project repository",
       '  mx init "Build high-throughput payment gateway"',
       '  mx init "Microservices API" --harness omp,claude',
       "",
-      "  # Start session: load project context and last session state",
+      "  # 3. Start working: load project goal and latest session context",
       "  mx bootstrap",
       "",
-      "  # Recall past architectural decisions and bug fixes",
+      "  # 4. Search prior architectural decisions and bug fixes",
       '  mx recall "JWT refresh token rotation strategy" 5',
       "",
-      "  # Compact working session automatically (zero arguments: extracts from Git & OMP)",
+      "  # 5. Checkpoint session automatically (extracts Git commits, diffs, and recaps)",
       "  mx compact",
-      "",
-      "  # Or compact with a quick title or JSON payload",
       '  mx compact "JWT Auth & Rate Limiting"',
       "",
-      "  # Clean and remove MEX completely from machine and current project",
-      "  mx uninstall --all --purge-vault",
-      "",
-      "  # Inspect configuration paths and active settings",
+      "  # 6. View or verify active configuration",
       "  mx config path",
       "  mx config show",
+      "",
+      "  # 7. Clean and remove MEX from machine and/or project",
+      "  mx uninstall --all --purge-vault",
       "",
       "ENVIRONMENT VARIABLES",
       "  EMBEDDING_PROVIDER           \"ollama\" (default) | \"openai\" | \"gemini\"",
@@ -81,15 +92,12 @@ export async function runCli(
       "  QDRANT_URL                   Qdrant REST endpoint (default: http://localhost:6333)",
       "  QDRANT_COLLECTION            Qdrant collection name (default: mex_knowledge)",
       "  MEX_PROJECT_ID               Project identifier (defaults to directory name)",
-      "",
-      "LEARN MORE",
-      "  Documentation & Guides: README.md",
     ].join("\n");
   }
 
   if (cmd === "install") {
     const res = installGlobalMex();
-    return JSON.stringify(res, null, 2);
+    return isJson ? JSON.stringify(res, null, 2) : formatInstallOutput(res);
   }
 
   if (cmd === "uninstall") {
@@ -99,21 +107,27 @@ export async function runCli(
 
     if (isGlobalOnly) {
       const res = uninstallGlobalMex();
-      return JSON.stringify(res, null, 2);
+      return isJson
+        ? JSON.stringify(res, null, 2)
+        : formatUninstallOutput({ global: res });
     }
     if (isProjectOnly) {
       const res = uninstallProjectHarnesses({
         cwd: engine.vault.cwd,
         purgeVault,
       });
-      return JSON.stringify(res, null, 2);
+      return isJson
+        ? JSON.stringify(res, null, 2)
+        : formatUninstallOutput({ project: res });
     }
 
     const res = uninstallAll({
       cwd: engine.vault.cwd,
       purgeVault,
     });
-    return JSON.stringify(res, null, 2);
+    return isJson
+      ? JSON.stringify(res, null, 2)
+      : formatUninstallOutput({ global: res.global, project: res.project });
   }
 
   if (cmd === "init") {
@@ -138,7 +152,9 @@ export async function runCli(
     const harnesses =
       harnessRaw === "none" ? undefined : parseHarnessTargets(harnessRaw);
     const res = await engine.init(goal, harnesses);
-    return JSON.stringify(res, null, 2);
+    return isJson
+      ? JSON.stringify(res, null, 2)
+      : formatInitOutput(res, engine.projectId);
   }
 
   if (cmd === "bootstrap") {
@@ -162,28 +178,35 @@ export async function runCli(
       }
     }
     const res = await engine.compact(parsed);
-    return JSON.stringify(
-      {
-        session_id: res.node.meta.session_id,
-        file_path: res.node.filePath,
-        indexed_chunks: res.indexedChunks,
-        skipped_unchanged: res.skippedUnchanged,
-      },
-      null,
-      2
-    );
+    return isJson
+      ? JSON.stringify(
+          {
+            session_id: res.node.meta.session_id,
+            file_path: res.node.filePath,
+            indexed_chunks: res.indexedChunks,
+            skipped_unchanged: res.skippedUnchanged,
+          },
+          null,
+          2
+        )
+      : formatCompactOutput({
+          sessionId: res.node.meta.session_id,
+          filePath: res.node.filePath,
+          indexedChunks: res.indexedChunks,
+          skippedUnchanged: res.skippedUnchanged,
+        });
   }
 
   if (cmd === "recall") {
     const query = rest[0] || "";
     const limit = rest[1] ? Number.parseInt(rest[1], 10) : 5;
     const res = await engine.recall({ query, limit });
-    return JSON.stringify(res, null, 2);
+    return isJson ? JSON.stringify(res, null, 2) : formatRecallOutput(res, query);
   }
 
   if (cmd === "reindex") {
     const res = await engine.reindex();
-    return JSON.stringify(res, null, 2);
+    return isJson ? JSON.stringify(res, null, 2) : formatReindexOutput(res);
   }
 
   if (cmd === "config") {
@@ -193,27 +216,27 @@ export async function runCli(
     const projectPath = getProjectConfigPath(cwd);
 
     if (sub === "path") {
-      return JSON.stringify(
-        {
-          globalConfig: {
-            path: globalPath,
-            exists: fs.existsSync(globalPath),
-          },
-          projectConfig: {
-            path: projectPath,
-            exists: fs.existsSync(projectPath),
-          },
+      const payload = {
+        globalConfig: {
+          path: globalPath,
+          exists: fs.existsSync(globalPath),
         },
-        null,
-        2
-      );
+        projectConfig: {
+          path: projectPath,
+          exists: fs.existsSync(projectPath),
+        },
+      };
+      return isJson
+        ? JSON.stringify(payload, null, 2)
+        : formatConfigPathOutput(payload);
     }
 
     if (sub === "show") {
       const resolved = loadConfig(process.env, cwd);
-      return JSON.stringify(resolved, null, 2);
+      return isJson
+        ? JSON.stringify(resolved, null, 2)
+        : formatConfigShowOutput(resolved);
     }
-
     throw new Error(
       `Unknown config action: ${sub}. Supported: mx config path | mx config show`
     );

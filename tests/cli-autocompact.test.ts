@@ -29,7 +29,7 @@ describe("Zero-Argument CLI Auto-Compact", () => {
     });
 
     await runCli(["init"], engine);
-    const compactOutput = await runCli(["compact"], engine);
+    const compactOutput = await runCli(["compact", "--json"], engine);
     const parsed = JSON.parse(compactOutput);
     expect(parsed.session_id).toMatch(/^\d{4}-\d{2}-\d{2}-s01$/);
     expect(fs.existsSync(path.join(tmpDir, parsed.file_path))).toBe(true);
