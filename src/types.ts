@@ -51,6 +51,8 @@ export interface CompactInput {
   files_touched: string[];
   related_nodes?: string[];
   status?: SessionStatus;
+  user_prompt?: string;
+  plan_detail?: string;
 }
 
 export interface SessionNode {

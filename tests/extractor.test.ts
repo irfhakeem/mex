@@ -6,6 +6,8 @@ import { execSync } from "node:child_process";
 import {
   buildAutoCompactInput,
   extractGitContext,
+  extractOmpUserPrompt,
+  extractRecentPlanDetail,
 } from "../src/vault/extractor";
 
 describe("Auto-Compaction Extractor", () => {
@@ -42,5 +44,33 @@ describe("Auto-Compaction Extractor", () => {
     expect(input.slug).toBeDefined();
     expect(input.summary).toBeDefined();
     expect(Array.isArray(input.files_touched)).toBe(true);
+  });
+
+  test("extractOmpUserPrompt extracts and sanitizes user prompt from history.db", () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "mx-ext-prompt-"));
+    const dbPath = path.join(tmpDir, "history.db");
+    execSync(
+      `sqlite3 "${dbPath}" "CREATE TABLE history (id INTEGER PRIMARY KEY, prompt TEXT, created_at INTEGER, cwd TEXT);"`
+    );
+    execSync(
+      `sqlite3 "${dbPath}" "INSERT INTO history (prompt, created_at, cwd) VALUES ('/skill:grill-me Build JWT token rotation', 100, '${tmpDir}');"`
+    );
+
+    const prompt = extractOmpUserPrompt(tmpDir, dbPath);
+    expect(prompt).toBe("Build JWT token rotation");
+  });
+
+  test("extractRecentPlanDetail extracts goal and approach from docs/superpowers/plans", () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "mx-ext-plan-"));
+    const plansDir = path.join(tmpDir, "docs", "superpowers", "plans");
+    fs.mkdirSync(plansDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(plansDir, "2026-10-27-feature-plan.md"),
+      "# Feature Plan\n\n**Goal:** Build fast vector search.\n\n**Architecture:** Use Qdrant with dual embedder.\n"
+    );
+
+    const plan = extractRecentPlanDetail(tmpDir);
+    expect(plan).toContain("Build fast vector search");
+    expect(plan).toContain("Architecture");
   });
 });
