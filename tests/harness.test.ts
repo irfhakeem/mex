@@ -3,6 +3,8 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import {
+  buildOmpPiExtensionCode,
+  buildSkillMarkdown,
   installGlobalMex,
   installProjectHarnesses,
   parseHarnessTargets,
@@ -250,6 +252,26 @@ describe("Multi-Harness Project Initializer & Global Installer", () => {
     const piExt = path.join(fakeHome, ".pi", "extensions", "mx", "index.ts");
     expect(fs.existsSync(ompExt)).toBe(true);
     expect(fs.existsSync(piExt)).toBe(true);
+  });
+
+  test("extension code guards session_compact to only run when .vault/00-INDEX.md exists", () => {
+    const extensionCode = buildOmpPiExtensionCode("/opt/mex");
+    expect(extensionCode).toContain('pi.on("session_compact"');
+    expect(extensionCode).toContain("00-INDEX.md");
+    expect(extensionCode).toContain('MEX_CLI, "compact"');
+  });
+
+  test("extension registers both mx and mex slash commands", () => {
+    const extensionCode = buildOmpPiExtensionCode("/opt/mex");
+    expect(extensionCode).toContain('registerCommand("mx"');
+    expect(extensionCode).toContain('registerCommand("mex"');
+  });
+
+  test("skill markdown explains long-running session auto-compaction and vault prerequisite", () => {
+    const skillMd = buildSkillMarkdown("/opt/mex");
+    expect(skillMd).toContain("Auto-Compaction");
+    expect(skillMd).toContain(".vault");
+    expect(skillMd).toContain("/mx compact");
   });
 
   test("uninstallGlobalMex cleans launcher, global skill, and removes mex from ~/.omp/agent/mcp.json", () => {
