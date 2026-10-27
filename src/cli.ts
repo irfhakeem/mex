@@ -29,7 +29,7 @@ export async function runCli(
   const [cmd, ...rest] = filteredArgv;
 
   if (cmd === "-v" || cmd === "--version" || cmd === "version") {
-    return "mex v1.0.0 — Local GraphRAG Memory & Context Engine";
+    return "mex v1.0.0 — Local GraphRAG Memory & Context Engine (CLI: mx)";
   }
 
   if (!cmd || cmd === "help" || cmd === "--help" || cmd === "-h") {

@@ -70,4 +70,10 @@ describe("CLI Config Commands", () => {
     expect(parsed.projectId).toBe("boot-test");
     expect(parsed.indexMarkdown).toBe("# Hub");
   });
+
+  test("mx -v displays MEX project name and mx CLI command", async () => {
+    const version = await runCli(["-v"]);
+    expect(version).toContain("mex v1.0.0");
+    expect(version).toContain("(CLI: mx)");
+  });
 });

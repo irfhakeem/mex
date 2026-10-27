@@ -3,6 +3,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import {
+  buildMarkedRulesBlock,
   buildOmpPiExtensionCode,
   buildSkillMarkdown,
   installGlobalMex,
@@ -312,6 +313,12 @@ describe("Multi-Harness Project Initializer & Global Installer", () => {
     expect(skillMd).toContain("Auto-Compaction");
     expect(skillMd).toContain(".vault");
     expect(skillMd).toContain("/mx compact");
+  });
+
+  test("marked rules block uses MEX brand and mx command runner", () => {
+    const rules = buildMarkedRulesBlock("my-app", "/opt/mex");
+    expect(rules).toContain("Memory & Context Protocol — MEX (`my-app`)");
+    expect(rules).toContain("mx recall");
   });
 
   test("uninstallGlobalMex cleans launcher, global skill, and removes mex from ~/.omp/agent/mcp.json", () => {
