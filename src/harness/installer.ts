@@ -261,8 +261,8 @@ export interface InstallProjectHarnessesOptions {
   projectId: string;
   mexRootDir?: string;
   harnesses?: HarnessTarget[];
+  standalone?: boolean;
 }
-
 export interface InstallProjectHarnessesResult {
   harnessesInstalled: HarnessTarget[];
   filesWritten: string[];
@@ -280,91 +280,93 @@ export function installProjectHarnesses(
   const skillMd = buildSkillMarkdown(mexRootDir);
   const extCode = buildOmpPiExtensionCode(mexRootDir);
 
-  if (harnesses.includes("omp")) {
-    const ompSettingsPath = path.join(opts.cwd, ".omp", "settings.json");
-    mergeJsonSettingsExtensions(ompSettingsPath, "./extensions/mex");
-    filesWritten.push(path.relative(opts.cwd, ompSettingsPath));
+  if (opts.standalone) {
+    if (harnesses.includes("omp")) {
+      const ompSettingsPath = path.join(opts.cwd, ".omp", "settings.json");
+      mergeJsonSettingsExtensions(ompSettingsPath, "./extensions/mex");
+      filesWritten.push(path.relative(opts.cwd, ompSettingsPath));
 
-    const ompExtPath = path.join(
-      opts.cwd,
-      ".omp",
-      "extensions",
-      "mex",
-      "index.ts"
-    );
-    fs.mkdirSync(path.dirname(ompExtPath), { recursive: true });
-    fs.writeFileSync(ompExtPath, extCode, "utf8");
-    filesWritten.push(path.relative(opts.cwd, ompExtPath));
+      const ompExtPath = path.join(
+        opts.cwd,
+        ".omp",
+        "extensions",
+        "mex",
+        "index.ts"
+      );
+      fs.mkdirSync(path.dirname(ompExtPath), { recursive: true });
+      fs.writeFileSync(ompExtPath, extCode, "utf8");
+      filesWritten.push(path.relative(opts.cwd, ompExtPath));
+    }
+
+    if (harnesses.includes("pi")) {
+      const piSettingsPath = path.join(opts.cwd, ".pi", "settings.json");
+      mergeJsonSettingsExtensions(piSettingsPath, "./extensions/mex");
+      filesWritten.push(path.relative(opts.cwd, piSettingsPath));
+
+      const piExtPath = path.join(
+        opts.cwd,
+        ".pi",
+        "extensions",
+        "mex",
+        "index.ts"
+      );
+      fs.mkdirSync(path.dirname(piExtPath), { recursive: true });
+      fs.writeFileSync(piExtPath, extCode, "utf8");
+      filesWritten.push(path.relative(opts.cwd, piExtPath));
+    }
+
+    if (harnesses.includes("claude")) {
+      const mcpJsonPath = path.join(opts.cwd, ".mcp.json");
+      mergeMcpJson(mcpJsonPath, mexRootDir);
+      filesWritten.push(path.relative(opts.cwd, mcpJsonPath));
+
+      const claudeCmdPath = path.join(opts.cwd, ".claude", "commands", "mex.md");
+      fs.mkdirSync(path.dirname(claudeCmdPath), { recursive: true });
+      fs.writeFileSync(claudeCmdPath, skillMd, "utf8");
+      filesWritten.push(path.relative(opts.cwd, claudeCmdPath));
+    }
+
+    if (harnesses.includes("antigravity")) {
+      const skillPath = path.join(
+        opts.cwd,
+        ".agents",
+        "skills",
+        "mex",
+        "SKILL.md"
+      );
+      fs.mkdirSync(path.dirname(skillPath), { recursive: true });
+      fs.writeFileSync(skillPath, skillMd, "utf8");
+      filesWritten.push(path.relative(opts.cwd, skillPath));
+
+      const rulePath = path.join(opts.cwd, ".agents", "rules", "mex.md");
+      fs.mkdirSync(path.dirname(rulePath), { recursive: true });
+      fs.writeFileSync(rulePath, `${rulesBlock}\n`, "utf8");
+      filesWritten.push(path.relative(opts.cwd, rulePath));
+    }
   }
 
-  if (harnesses.includes("pi")) {
-    const piSettingsPath = path.join(opts.cwd, ".pi", "settings.json");
-    mergeJsonSettingsExtensions(piSettingsPath, "./extensions/mex");
-    filesWritten.push(path.relative(opts.cwd, piSettingsPath));
+  // Always inject rules into CLAUDE.md and AGENTS.md
+  const claudeMdPath = path.join(opts.cwd, "CLAUDE.md");
+  const existingClaude = fs.existsSync(claudeMdPath)
+    ? fs.readFileSync(claudeMdPath, "utf8")
+    : "";
+  fs.writeFileSync(
+    claudeMdPath,
+    upsertMarkedBlock(existingClaude, rulesBlock),
+    "utf8"
+  );
+  filesWritten.push(path.relative(opts.cwd, claudeMdPath));
 
-    const piExtPath = path.join(
-      opts.cwd,
-      ".pi",
-      "extensions",
-      "mex",
-      "index.ts"
-    );
-    fs.mkdirSync(path.dirname(piExtPath), { recursive: true });
-    fs.writeFileSync(piExtPath, extCode, "utf8");
-    filesWritten.push(path.relative(opts.cwd, piExtPath));
-  }
-
-  if (harnesses.includes("claude")) {
-    const mcpJsonPath = path.join(opts.cwd, ".mcp.json");
-    mergeMcpJson(mcpJsonPath, mexRootDir);
-    filesWritten.push(path.relative(opts.cwd, mcpJsonPath));
-
-    const claudeCmdPath = path.join(opts.cwd, ".claude", "commands", "mex.md");
-    fs.mkdirSync(path.dirname(claudeCmdPath), { recursive: true });
-    fs.writeFileSync(claudeCmdPath, skillMd, "utf8");
-    filesWritten.push(path.relative(opts.cwd, claudeCmdPath));
-
-    const claudeMdPath = path.join(opts.cwd, "CLAUDE.md");
-    const existingClaude = fs.existsSync(claudeMdPath)
-      ? fs.readFileSync(claudeMdPath, "utf8")
-      : "";
-    fs.writeFileSync(
-      claudeMdPath,
-      upsertMarkedBlock(existingClaude, rulesBlock),
-      "utf8"
-    );
-    filesWritten.push(path.relative(opts.cwd, claudeMdPath));
-  }
-
-  if (harnesses.includes("antigravity")) {
-    const skillPath = path.join(
-      opts.cwd,
-      ".agents",
-      "skills",
-      "mex",
-      "SKILL.md"
-    );
-    fs.mkdirSync(path.dirname(skillPath), { recursive: true });
-    fs.writeFileSync(skillPath, skillMd, "utf8");
-    filesWritten.push(path.relative(opts.cwd, skillPath));
-
-    const rulePath = path.join(opts.cwd, ".agents", "rules", "mex.md");
-    fs.mkdirSync(path.dirname(rulePath), { recursive: true });
-    fs.writeFileSync(rulePath, `${rulesBlock}\n`, "utf8");
-    filesWritten.push(path.relative(opts.cwd, rulePath));
-
-    const agentsMdPath = path.join(opts.cwd, "AGENTS.md");
-    const existingAgents = fs.existsSync(agentsMdPath)
-      ? fs.readFileSync(agentsMdPath, "utf8")
-      : "";
-    fs.writeFileSync(
-      agentsMdPath,
-      upsertMarkedBlock(existingAgents, rulesBlock),
-      "utf8"
-    );
-    filesWritten.push(path.relative(opts.cwd, agentsMdPath));
-  }
-
+  const agentsMdPath = path.join(opts.cwd, "AGENTS.md");
+  const existingAgents = fs.existsSync(agentsMdPath)
+    ? fs.readFileSync(agentsMdPath, "utf8")
+    : "";
+  fs.writeFileSync(
+    agentsMdPath,
+    upsertMarkedBlock(existingAgents, rulesBlock),
+    "utf8"
+  );
+  filesWritten.push(path.relative(opts.cwd, agentsMdPath));
   // Ensure .vault/.mex-cache.json is ignored in .gitignore
   const gitignorePath = path.join(opts.cwd, ".gitignore");
   const existingIgnore = fs.existsSync(gitignorePath)

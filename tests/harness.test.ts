@@ -54,6 +54,7 @@ describe("Multi-Harness Project Initializer & Global Installer", () => {
       projectId: "demo-app",
       mexRootDir: "/opt/mex",
       harnesses: ["omp", "pi", "claude", "antigravity"],
+      standalone: true,
     });
 
     expect(res1.harnessesInstalled).toEqual([
@@ -127,6 +128,45 @@ describe("Multi-Harness Project Initializer & Global Installer", () => {
       fs.readFileSync(path.join(tmpProject, ".omp", "settings.json"), "utf8")
     );
     expect(ompSettingsAfter.extensions.length).toBe(2);
+  });
+
+  test("installProjectHarnesses creates zero repo clutter by default (no local skills or mcp)", () => {
+    const tmpProject = fs.mkdtempSync(path.join(os.tmpdir(), "mx-clean-proj-"));
+
+    const res = installProjectHarnesses({
+      cwd: tmpProject,
+      projectId: "clean-app",
+      mexRootDir: "/opt/mex",
+      harnesses: ["omp", "pi", "claude", "antigravity"],
+      standalone: false,
+    });
+
+    // Protocol rules injected into AGENTS.md and CLAUDE.md
+    expect(fs.existsSync(path.join(tmpProject, "AGENTS.md"))).toBe(true);
+    expect(fs.existsSync(path.join(tmpProject, "CLAUDE.md"))).toBe(true);
+    expect(fs.existsSync(path.join(tmpProject, ".gitignore"))).toBe(true);
+
+    // No duplicate local skills, extensions, or MCP
+    expect(fs.existsSync(path.join(tmpProject, ".agents"))).toBe(false);
+    expect(fs.existsSync(path.join(tmpProject, ".mcp.json"))).toBe(false);
+    expect(fs.existsSync(path.join(tmpProject, ".omp"))).toBe(false);
+    expect(fs.existsSync(path.join(tmpProject, ".pi"))).toBe(false);
+    expect(fs.existsSync(path.join(tmpProject, ".claude"))).toBe(false);
+  });
+
+  test("installProjectHarnesses with standalone: true scaffolds local adapters", () => {
+    const tmpProject = fs.mkdtempSync(path.join(os.tmpdir(), "mx-standalone-proj-"));
+
+    installProjectHarnesses({
+      cwd: tmpProject,
+      projectId: "standalone-app",
+      mexRootDir: "/opt/mex",
+      harnesses: ["omp", "claude"],
+      standalone: true,
+    });
+
+    expect(fs.existsSync(path.join(tmpProject, ".mcp.json"))).toBe(true);
+    expect(fs.existsSync(path.join(tmpProject, ".omp", "extensions", "mex"))).toBe(true);
   });
 
   test("installGlobalMex installs launcher, global skill, and merges ~/.omp/agent/mcp.json", () => {
@@ -326,6 +366,7 @@ describe("Multi-Harness Project Initializer & Global Installer", () => {
       projectId: "demo-app",
       mexRootDir: "/opt/mex",
       harnesses: ["omp", "pi", "claude", "antigravity"],
+      standalone: true,
     });
 
     // Create a dummy .vault dir to test purge

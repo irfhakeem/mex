@@ -60,7 +60,7 @@ describe("MCP Server & CLI", () => {
       vectorStore: new InMemoryVectorStore(),
     });
 
-    await runCli(["init", "Sample Goal", "--harness", "omp"], engine);
+    await runCli(["init", "Sample Goal", "--harness", "omp", "--standalone"], engine);
     expect(fs.existsSync(path.join(tmpDir, ".vault"))).toBe(true);
     expect(fs.existsSync(path.join(tmpDir, ".omp", "extensions", "mex"))).toBe(true);
 

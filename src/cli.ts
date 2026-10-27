@@ -132,6 +132,8 @@ export async function runCli(
 
   if (cmd === "init") {
     let harnessRaw: string | undefined = "all";
+    let isStandalone = false;
+    let customCollection: string | undefined = undefined;
     const goalParts: string[] = [];
 
     for (let i = 0; i < rest.length; i++) {
@@ -143,6 +145,13 @@ export async function runCli(
         harnessRaw = arg.slice("--harness=".length);
       } else if (arg === "--no-harness") {
         harnessRaw = "none";
+      } else if (arg === "--standalone") {
+        isStandalone = true;
+      } else if (arg === "--collection" || arg === "-c") {
+        customCollection = rest[i + 1];
+        i += 1;
+      } else if (arg.startsWith("--collection=")) {
+        customCollection = arg.slice("--collection=".length);
       } else {
         goalParts.push(arg);
       }
@@ -151,7 +160,10 @@ export async function runCli(
     const goal = goalParts.join(" ").trim() || undefined;
     const harnesses =
       harnessRaw === "none" ? undefined : parseHarnessTargets(harnessRaw);
-    const res = await engine.init(goal, harnesses);
+    const res = await engine.init(goal, harnesses, {
+      standalone: isStandalone,
+      collection: customCollection,
+    });
     return isJson
       ? JSON.stringify(res, null, 2)
       : formatInitOutput(res, engine.projectId);

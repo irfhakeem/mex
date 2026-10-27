@@ -119,4 +119,24 @@ describe("MexEngine & Dual-Mode ProviderEmbedder", () => {
       /openai embedding failed \(HTTP 429\)/i
     );
   });
+
+  test("engine.init creates isolated collection in .vault/mex.json", async () => {
+    const tmpProject = fs.mkdtempSync(path.join(os.tmpdir(), "mx-coll-proj-"));
+    const embedder = new DeterministicMockEmbedder(64);
+    const store = new InMemoryVectorStore();
+    const engine = new MexEngine({
+      cwd: tmpProject,
+      projectId: "billing-api",
+      embedder,
+      vectorStore: store,
+    });
+
+    await engine.init("Billing API", undefined, { collection: "custom_billing" });
+
+    const mexJsonPath = path.join(tmpProject, ".vault", "mex.json");
+    expect(fs.existsSync(mexJsonPath)).toBe(true);
+    const config = JSON.parse(fs.readFileSync(mexJsonPath, "utf8"));
+    expect(config.qdrantCollection).toBe("custom_billing");
+    expect(config.projectId).toBe("billing-api");
+  });
 });

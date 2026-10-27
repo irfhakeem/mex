@@ -105,7 +105,8 @@ export class MexEngine {
 
   async init(
     projectGoal?: string,
-    harnesses?: HarnessTarget[]
+    harnesses?: HarnessTarget[],
+    opts?: { standalone?: boolean; collection?: string; provider?: string }
   ): Promise<{
     vaultPath: string;
     indexPath: string;
@@ -113,6 +114,39 @@ export class MexEngine {
     filesWritten?: string[];
   }> {
     const vaultRes = await this.vault.initVault(projectGoal);
+
+    // Save project configuration to .vault/mex.json
+    const mexJsonPath = path.join(this.vault.vaultDir, "mex.json");
+    let existingConfig: Record<string, unknown> = {};
+    if (fs.existsSync(mexJsonPath)) {
+      try {
+        existingConfig = JSON.parse(fs.readFileSync(mexJsonPath, "utf8"));
+      } catch {}
+    }
+    const sanitizedId =
+      this.projectId
+        .toLowerCase()
+        .replace(/[^a-z0-9_]+/g, "_")
+        .replace(/^_+|_+$/g, "") || "knowledge";
+    const collectionName =
+      opts?.collection?.trim() ||
+      (typeof existingConfig.qdrantCollection === "string" &&
+      existingConfig.qdrantCollection
+        ? existingConfig.qdrantCollection
+        : `mex_${sanitizedId}`);
+
+    const projectConfig = {
+      ...existingConfig,
+      projectId: this.projectId,
+      qdrantCollection: collectionName,
+      ...(opts?.provider ? { embeddingProvider: opts.provider } : {}),
+    };
+    fs.writeFileSync(
+      mexJsonPath,
+      `${JSON.stringify(projectConfig, null, 2)}\n`,
+      "utf8"
+    );
+
     if (!harnesses || harnesses.length === 0) {
       return vaultRes;
     }
@@ -120,6 +154,7 @@ export class MexEngine {
       cwd: this.vault.cwd,
       projectId: this.projectId,
       harnesses,
+      standalone: opts?.standalone,
     });
     return {
       ...vaultRes,
