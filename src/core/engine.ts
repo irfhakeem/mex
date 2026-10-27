@@ -106,7 +106,14 @@ export class MexEngine {
   async init(
     projectGoal?: string,
     harnesses?: HarnessTarget[],
-    opts?: { standalone?: boolean; collection?: string; provider?: string }
+    opts?: {
+      standalone?: boolean;
+      collection?: string;
+      provider?: string;
+      model?: string;
+      dimensions?: number;
+      apiKey?: string;
+    }
   ): Promise<{
     vaultPath: string;
     indexPath: string;
@@ -129,7 +136,12 @@ export class MexEngine {
         .replace(/[^a-z0-9_]+/g, "_")
         .replace(/^_+|_+$/g, "") || "knowledge";
     const collectionName =
-      opts?.collection?.trim() ||
+      (opts?.collection
+        ? opts.collection
+            .toLowerCase()
+            .replace(/[^a-z0-9_]+/g, "_")
+            .replace(/^_+|_+$/g, "")
+        : undefined) ||
       (typeof existingConfig.qdrantCollection === "string" &&
       existingConfig.qdrantCollection
         ? existingConfig.qdrantCollection
@@ -140,6 +152,9 @@ export class MexEngine {
       projectId: this.projectId,
       qdrantCollection: collectionName,
       ...(opts?.provider ? { embeddingProvider: opts.provider } : {}),
+      ...(opts?.model ? { embeddingModel: opts.model } : {}),
+      ...(opts?.dimensions ? { embeddingDimensions: opts.dimensions } : {}),
+      ...(opts?.apiKey ? { embeddingApiKey: opts.apiKey } : {}),
     };
     fs.writeFileSync(
       mexJsonPath,

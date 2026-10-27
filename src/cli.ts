@@ -163,6 +163,10 @@ export async function runCli(
       }
     }
 
+    const goal = goalParts.join(" ").trim() || undefined;
+    const harnesses =
+      harnessRaw === "none" ? undefined : parseHarnessTargets(harnessRaw);
+
     const isInteractive =
       process.stdin.isTTY &&
       !isYes &&
@@ -181,15 +185,15 @@ export async function runCli(
         standalone: isStandalone,
         collection: answers.collection,
         provider: answers.provider,
+        model: answers.model,
+        dimensions: answers.dimensions,
+        apiKey: answers.apiKey,
       });
       return isJson
         ? JSON.stringify(res, null, 2)
         : formatInitOutput(res, engine.projectId);
     }
 
-    const goal = goalParts.join(" ").trim() || undefined;
-    const harnesses =
-      harnessRaw === "none" ? undefined : parseHarnessTargets(harnessRaw);
     const res = await engine.init(goal, harnesses, {
       standalone: isStandalone,
       collection: customCollection,

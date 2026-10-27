@@ -556,6 +556,8 @@ function removeLineFromFile(filePath: string, lineToRemove: string): boolean {
 export interface UninstallProjectOptions {
   cwd: string;
   purgeVault?: boolean;
+  qdrantUrl?: string;
+  collection?: string;
 }
 
 export interface UninstallProjectResult {
@@ -637,9 +639,32 @@ export function uninstallProjectHarnesses(
     cleanedItems.push(".gitignore (removed .vault/.mex-cache.json)");
   }
 
-  // 7. Optional .vault purge
+  // 7. Optional .vault purge & Qdrant collection drop
   if (opts.purgeVault) {
     const vaultDir = path.join(opts.cwd, ".vault");
+    let collectionToDrop = opts.collection;
+    const mexJsonPath = path.join(vaultDir, "mex.json");
+    if (!collectionToDrop && fs.existsSync(mexJsonPath)) {
+      try {
+        const cfg = JSON.parse(fs.readFileSync(mexJsonPath, "utf8"));
+        collectionToDrop = cfg.qdrantCollection;
+      } catch {}
+    }
+
+    if (collectionToDrop) {
+      const qdrantUrl = (
+        opts.qdrantUrl ||
+        process.env.QDRANT_URL ||
+        "http://localhost:6333"
+      ).replace(/\/+$/, "");
+      try {
+        fetch(`${qdrantUrl}/collections/${collectionToDrop}`, {
+          method: "DELETE",
+        }).catch(() => {});
+        cleanedItems.push(`Qdrant collection: ${collectionToDrop} (dropped)`);
+      } catch {}
+    }
+
     if (safeRm(vaultDir)) {
       cleanedItems.push(".vault (purged)");
     }

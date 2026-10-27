@@ -404,4 +404,37 @@ describe("Multi-Harness Project Initializer & Global Installer", () => {
     expect(agentsMd).not.toContain("<!-- MEX:START -->");
     expect(uninstRes.cleanedItems.length).toBeGreaterThan(0);
   });
+
+  test("uninstallProjectHarnesses drops dedicated Qdrant collection on purge", async () => {
+    const tmpProject = fs.mkdtempSync(path.join(os.tmpdir(), "mx-uninst-drop-"));
+    const vaultDir = path.join(tmpProject, ".vault");
+    fs.mkdirSync(vaultDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(vaultDir, "mex.json"),
+      JSON.stringify({ qdrantCollection: "mex_drop_me" }),
+      "utf8"
+    );
+
+    let deletedCollectionUrl = "";
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method === "DELETE") {
+        deletedCollectionUrl = String(input);
+        return new Response("", { status: 200 });
+      }
+      return originalFetch(input, init);
+    }) as typeof fetch;
+
+    try {
+      const res = uninstallProjectHarnesses({
+        cwd: tmpProject,
+        purgeVault: true,
+        qdrantUrl: "http://localhost:6333",
+      });
+      expect(deletedCollectionUrl).toContain("/collections/mex_drop_me");
+      expect(res.cleanedItems.some((i) => i.includes("mex_drop_me"))).toBe(true);
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
 });
