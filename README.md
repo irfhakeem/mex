@@ -7,47 +7,46 @@ Prevents AI Coding Agent **context rot** (losing project goals during long runs)
 ---
 
 ## 1. Quick Start (One-Command Setup)
-
 ### Step 1: One-Time Global Install (On Your Machine)
-From the `mex` repository root, run:
+From the repository root, run:
 ```bash
 ./install.sh
 # or: bun run src/cli.ts install
 ```
-This automatically:
-1. Installs the `mex` CLI wrapper at `~/.local/bin/mex`.
-2. Installs the global `/mex` skill at `~/.agents/skills/mex/SKILL.md`.
-3. Registers the `mex` MCP server inside `~/.omp/agent/mcp.json` (preserving existing MCP servers).
+This one-time setup automatically installs all skills, harness adapters, and tools:
+1. Installs the **`mx`** CLI binary at `~/.local/bin/mx` (named `mx` to avoid collisions with TeX Live's `/Library/TeX/texbin/mex`).
+2. Installs the global `/mx` skill at `~/.agents/skills/mx/SKILL.md` (with auto-compaction guidelines).
+3. Installs global OMP and Pi harness extensions at `~/.omp/extensions/mx` and `~/.pi/extensions/mx`.
+4. Registers the `mx` MCP server inside `~/.omp/agent/mcp.json`.
+5. Scaffolds global user configuration template at `~/.config/mx/config.json`.
 
 ### Step 2: Per-Project Initialization (1 Command in Any Repo)
-Inside any target project directory (or by typing `/mex init` inside your agent), run:
+Inside any target project repository (or by typing `/mx init` inside your agent), run:
 ```bash
-mex init "Build high-throughput payment gateway"
+mx init "Build high-throughput payment gateway"
 # or choose specific harnesses:
-mex init "Build payment gateway" --harness omp,pi,claude,antigravity
+mx init "Build payment gateway" --harness omp,pi,claude,antigravity
 ```
-`mex init` initializes `.vault/` (`00-INDEX.md`, `decisions.md`, `sessions/`) and safely scaffolds/merges harness adapters without overwriting existing project configs:
+`mx init` initializes `.vault/` (`00-INDEX.md`, `decisions.md`, `sessions/`) and safely scaffolds/merges harness adapters without overwriting existing project configs:
 
 | Harness Target | Generated / Merged Files | Capabilities Added |
 | --- | --- | --- |
-| **`omp` (Oh My Pi)** | `.omp/settings.json` + `.omp/extensions/mex/index.ts` | Auto-injects `.vault/00-INDEX.md` + latest session into `systemPrompt` on session start, displays `● 🧠 mex: sXX` status bar badge, registers `/mex` slash command. |
-| **`pi` (Pi Harness)** | `.pi/settings.json` + `.pi/extensions/mex/index.ts` | Same auto-bootstrap hook, status bar indicator, and `/mex` slash command. |
-| **`claude` (Claude Code)** | `.mcp.json` + `.claude/commands/mex.md` + `CLAUDE.md` | Mounts `mex` MCP `stdio` server, adds `/mex` slash command, merges `<!-- MEX:START -->` protocol block. |
-| **`antigravity` & Universal** | `.agents/skills/mex/SKILL.md` + `.agents/rules/mex.md` + `AGENTS.md` | Adds `/mex` skill and workspace memory rules (also read by Cursor, Codex, Gemini CLI, Zed). |
-
+| **`omp` (Oh My Pi)** | `.omp/settings.json` + `.omp/extensions/mex/index.ts` | Auto-injects `.vault/00-INDEX.md` + latest session into `systemPrompt`, displays `● 🧠 mex: sXX` badge, registers `/mx` and `/mex` slash commands, and hooks `session_compact` for auto-compaction. |
+| **`pi` (Pi Harness)** | `.pi/settings.json` + `.pi/extensions/mex/index.ts` | Same auto-bootstrap hook, status bar indicator, `/mx` command, and auto-compaction. |
+| **`claude` (Claude Code)** | `.mcp.json` + `.claude/commands/mex.md` + `CLAUDE.md` | Mounts MCP `stdio` server, adds `/mx` slash command, merges `<!-- MEX:START -->` protocol block. |
+| **`antigravity` & Universal** | `.agents/skills/mex/SKILL.md` + `.agents/rules/mex.md` + `AGENTS.md` | Adds `/mx` skill and workspace memory rules (also read by Cursor, Codex, Gemini CLI, Zed). |
 ---
 
 ## 2. Configuration & Embedding Modes
 
 MEX uses a 4-tier cascading configuration hierarchy:
 1. **Environment Variables** (`process.env`) [Highest precedence]
-2. **Project-Level Config** (`<project>/.vault/mex.json`)
-3. **Global User Config** (`~/.config/mex/config.json` or `$XDG_CONFIG_HOME/mex/config.json`)
+2. **Project-Level Config** (`<project>/.vault/mx.json` with fallback to `.vault/mex.json`)
+3. **Global User Config** (`~/.config/mx/config.json` with fallback to `~/.config/mex/config.json`)
 4. **Built-in Defaults** (`ollama`, localhost URLs) [Lowest precedence]
 
-### 2.1. Global Configuration (`~/.config/mex/config.json`)
-When you run `mex install`, MEX scaffolds a global configuration template at `~/.config/mex/config.json`. Any new project inherits these settings automatically without manual configuration.
-
+### 2.1. Global Configuration (`~/.config/mx/config.json`)
+When you run `mx install`, MEX scaffolds a global configuration template at `~/.config/mx/config.json`. Any new project inherits these settings automatically without manual configuration.
 ```json
 {
   "$schema": "https://raw.githubusercontent.com/irfhakeem/mex/main/mex.schema.json",
@@ -61,7 +60,7 @@ When you run `mex install`, MEX scaffolds a global configuration template at `~/
 }
 ```
 
-To override settings for a specific repository, create `.vault/mex.json` in that repository.
+To override settings for a specific repository, create `.vault/mx.json` in that repository.
 
 ### 2.2. Start Local Qdrant
 ```bash
@@ -69,7 +68,7 @@ docker compose up -d
 ```
 
 ### 2.3. Embedding Provider Modes
-Configure your provider in `~/.config/mex/config.json`, `.vault/mex.json`, or environment variables:
+Configure your provider in `~/.config/mx/config.json`, `.vault/mx.json`, or environment variables:
 
 #### Option A: Local Mode (Ollama — 100% Offline & Free)
 ```env
@@ -107,14 +106,14 @@ QDRANT_COLLECTION=mex_knowledge
 
 | Command | Agent Slash Equivalent | Description |
 | --- | --- | --- |
-| `mex install` | — | One-time global install (`~/.local/bin/mex`, `~/.agents/skills/mex`, `~/.omp/agent/mcp.json`). |
-| `mex init [goal] [--harness ...]` | `/mex init [goal]` | Initialize `.vault/` + harness adapters (`omp,pi,claude,antigravity`). |
-| `mex bootstrap` | `/mex bootstrap` | Tier-1 Session Start: print `00-INDEX.md` + latest session node. |
-| `mex compact '<json>'` | `/mex compact` | Write new `.vault/sessions/YYYY-MM-DD-sXX-<slug>.md` node, link graph edges, and embed chunks to Qdrant. |
-| `mex recall "<query>" [limit]` | `/mex recall <query>` | Tier-2 Semantic Search in Qdrant + 1-hop `[[wikilinks]]` summaries. |
-| `mex reindex` | `/mex reindex` | Sync manual Obsidian `.md` edits to Qdrant (skips unchanged SHA-256 chunks). |
-| `mex uninstall [options]` | — | Completely clean and remove MEX from system and/or project. |
-| `mex config [path\|show]` | — | Inspect active global/project configuration paths or resolved settings. |
+| `mx install` | — | One-time global setup (`~/.local/bin/mx`, skills, extensions, MCP). |
+| `mx init [goal] [--harness ...]` | `/mx init [goal]` | Initialize `.vault/` + harness adapters (`omp,pi,claude,antigravity`). |
+| `mx bootstrap` | `/mx bootstrap` | Tier-1 Session Start: print `00-INDEX.md` + latest session node. |
+| `mx compact [payload]` | `/mx compact` | Auto-extracts from Git & OMP history (zero args), writes `.vault/sessions/` node, and embeds to Qdrant. |
+| `mx recall "<query>" [limit]` | `/mx recall <query>` | Tier-2 Semantic Search in Qdrant + 1-hop `[[wikilinks]]` summaries. |
+| `mx reindex` | `/mx reindex` | Sync manual Obsidian `.md` edits to Qdrant (skips unchanged SHA-256 chunks). |
+| `mx uninstall [options]` | — | Completely clean and remove MEX from system and/or project. |
+| `mx config [path\|show]` | — | Inspect active global/project configuration paths or resolved settings. |
 ---
 
 ## 4. Connecting Obsidian Graph View
@@ -135,16 +134,16 @@ If you no longer need MEX and want to completely clean your machine and projects
 ### Complete Clean (Machine + Project)
 ```bash
 ./uninstall.sh --all --purge-vault
-# or: mex uninstall --all --purge-vault
+# or: mx uninstall --all --purge-vault
 ```
 
 ### Options & Flags
 | Command / Flag | What It Cleans |
 | --- | --- |
-| `mex uninstall --global` | Removes `~/.local/bin/mex`, `~/.agents/skills/mex`, and removes `mex` from `~/.omp/agent/mcp.json`. |
-| `mex uninstall --project` | Cleans `.omp/extensions/mex`, `.pi/extensions/mex`, `.claude/commands/mex.md`, `.mcp.json`, `.agents/skills/mex`, `.agents/rules/mex.md`, and strips MEX marker blocks from `AGENTS.md` and `CLAUDE.md`. |
-| `mex uninstall --project --purge-vault` | Also permanently deletes the `.vault/` directory from the current project. |
-| `mex uninstall --all` | Cleans both global setup and current project (without deleting `.vault/` unless `--purge-vault` is added). |
+| `mx uninstall --global` | Removes `~/.local/bin/mx`, `~/.agents/skills/mx`, extensions, and removes MCP server. |
+| `mx uninstall --project` | Cleans harness adapters, `.mcp.json`, and strips marker blocks from `AGENTS.md` and `CLAUDE.md`. |
+| `mx uninstall --project --purge-vault` | Also permanently deletes the `.vault/` directory from the current project. |
+| `mx uninstall --all` | Cleans both global setup and current project (without deleting `.vault/` unless `--purge-vault` is added). |
 
 ---
 
