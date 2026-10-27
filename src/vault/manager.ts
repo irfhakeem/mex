@@ -269,7 +269,7 @@ export class VaultManager {
     const intentLines: string[] = [];
     if (input.user_prompt && input.user_prompt.trim().length > 0) {
       const trimmedPrompt = input.user_prompt.trim();
-      const firstSentence = trimmedPrompt.split(/[.!?]\s+/)[0].trim();
+      const firstSentence = trimmedPrompt.split(/[\r\n]+|[.!?]\s+/)[0].trim();
       const conciseIntent =
         firstSentence.length > 200
           ? `${firstSentence.slice(0, 197)}...`

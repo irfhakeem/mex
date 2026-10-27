@@ -34,6 +34,7 @@ export class MexEngine {
   private readonly embedder: EmbedderPort;
   private readonly vectorStore: VectorStorePort;
   private readonly cachePath: string;
+  private readonly deepChunksPath: string;
 
   constructor(deps: MexEngineDeps) {
     this.projectId = deps.projectId;
@@ -41,6 +42,7 @@ export class MexEngine {
     this.embedder = deps.embedder;
     this.vectorStore = deps.vectorStore;
     this.cachePath = path.join(this.vault.vaultDir, ".mex-cache.json");
+    this.deepChunksPath = path.join(this.vault.vaultDir, ".deep-chunks.json");
   }
 
   private loadHashCache(): Record<string, string> {
@@ -50,6 +52,24 @@ export class MexEngine {
     } catch {
       return {};
     }
+  }
+
+  private loadDeepChunks(): Record<string, KnowledgeChunk> {
+    if (!fs.existsSync(this.deepChunksPath)) return {};
+    try {
+      return JSON.parse(fs.readFileSync(this.deepChunksPath, "utf8"));
+    } catch {
+      return {};
+    }
+  }
+
+  private saveDeepChunks(chunks: Record<string, KnowledgeChunk>): void {
+    fs.mkdirSync(this.vault.vaultDir, { recursive: true });
+    fs.writeFileSync(
+      this.deepChunksPath,
+      JSON.stringify(chunks, null, 2),
+      "utf8"
+    );
   }
 
   private saveHashCache(cache: Record<string, string>): void {
@@ -177,13 +197,16 @@ export class MexEngine {
 
     const headerPrefix = `[Project: ${node.meta.project} | Session: ${node.meta.session_id} (${node.meta.title}) | Date: ${node.meta.date} | Tags: ${node.meta.tags.join(", ")}]`;
 
+    const deepStore = this.loadDeepChunks();
+    let deepChanged = false;
+
     if (
       enrichedInput.user_prompt &&
       enrichedInput.user_prompt.trim().length > 0
     ) {
       const promptContent = enrichedInput.user_prompt.trim().slice(0, 4000);
       const contextualText = `${headerPrefix}\nSection: User Prompt & Context\n\n${promptContent}`;
-      chunks.push({
+      const promptChunk: KnowledgeChunk = {
         id: deterministicUuid(
           `${node.meta.project}:${node.meta.session_id}:prompt`
         ),
@@ -198,7 +221,10 @@ export class MexEngine {
         content: promptContent,
         contextualText,
         contentHash: sha256Hex(contextualText),
-      });
+      };
+      chunks.push(promptChunk);
+      deepStore[promptChunk.id] = promptChunk;
+      deepChanged = true;
     }
 
     if (
@@ -207,7 +233,7 @@ export class MexEngine {
     ) {
       const planContent = enrichedInput.plan_detail.trim().slice(0, 4000);
       const contextualText = `${headerPrefix}\nSection: Implementation Plan & Architecture Approach\n\n${planContent}`;
-      chunks.push({
+      const planChunk: KnowledgeChunk = {
         id: deterministicUuid(
           `${node.meta.project}:${node.meta.session_id}:plan`
         ),
@@ -222,7 +248,14 @@ export class MexEngine {
         content: planContent,
         contextualText,
         contentHash: sha256Hex(contextualText),
-      });
+      };
+      chunks.push(planChunk);
+      deepStore[planChunk.id] = planChunk;
+      deepChanged = true;
+    }
+
+    if (deepChanged) {
+      this.saveDeepChunks(deepStore);
     }
     let indexed = 0;
     let skippedUnchanged = 0;
@@ -255,6 +288,9 @@ export class MexEngine {
         ...chunkSessionMarkdown(node.meta, node.body, node.filePath)
       );
     }
+
+    const deepChunks = Object.values(this.loadDeepChunks());
+    allChunks.push(...deepChunks);
 
     const { indexed, skippedUnchanged } =
       await this.indexChunksWithCache(allChunks);

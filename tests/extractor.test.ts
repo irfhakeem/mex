@@ -60,6 +60,23 @@ describe("Auto-Compaction Extractor", () => {
     expect(prompt).toBe("Build JWT token rotation");
   });
 
+  test("extractOmpUserPrompt skips compaction slash commands in history.db and retrieves actual user prompt", () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "mx-ext-prompt-skip-"));
+    const dbPath = path.join(tmpDir, "history.db");
+    execSync(
+      `sqlite3 "${dbPath}" "CREATE TABLE history (id INTEGER PRIMARY KEY, prompt TEXT, created_at INTEGER, cwd TEXT);"`
+    );
+    execSync(
+      `sqlite3 "${dbPath}" "INSERT INTO history (prompt, created_at, cwd) VALUES ('Build JWT token rotation with Redis', 100, '${tmpDir}');"`
+    );
+    execSync(
+      `sqlite3 "${dbPath}" "INSERT INTO history (prompt, created_at, cwd) VALUES ('/mx compact', 200, '${tmpDir}');"`
+    );
+
+    const prompt = extractOmpUserPrompt(tmpDir, dbPath);
+    expect(prompt).toBe("Build JWT token rotation with Redis");
+  });
+
   test("extractRecentPlanDetail extracts goal and approach from docs/superpowers/plans", () => {
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "mx-ext-plan-"));
     const plansDir = path.join(tmpDir, "docs", "superpowers", "plans");

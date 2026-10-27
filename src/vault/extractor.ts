@@ -124,7 +124,7 @@ export function extractOmpUserPrompt(
 
   try {
     const escapedCwd = cwd.replace(/'/g, "''");
-    const query = `SELECT prompt FROM history WHERE cwd = '${escapedCwd}' ORDER BY created_at DESC LIMIT 1;`;
+    const query = `SELECT prompt FROM history WHERE cwd = '${escapedCwd}' AND prompt NOT LIKE '/mx compact%' AND prompt NOT LIKE '/mex compact%' AND prompt NOT LIKE '/compact%' ORDER BY created_at DESC LIMIT 1;`;
     const res = execSync(`sqlite3 "${targetDb}" "${query}"`, {
       encoding: "utf8",
       stdio: ["ignore", "pipe", "ignore"],
