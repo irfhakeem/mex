@@ -27,12 +27,13 @@ mx init
 ```
 In an interactive terminal, `mx init` launches a Next.js-style wizard that prompts for project goal, dedicated Qdrant collection name (defaulting to `mex_<project_id>`), embedding provider, and model with live global config hints.
 
-To initialize silently with defaults (e.g. in CI or automated scripts), pass `-y` or a goal:
+To initialize silently with defaults (e.g. in CI or automated scripts), pass `-y`:
 ```bash
-mx init "Build high-throughput payment gateway" -y
+mx init -y
 # or specify a dedicated Qdrant collection directly:
-mx init "Build payment gateway" --collection custom_gateway
+mx init --collection custom_gateway
 ```
+When `-y` is passed without arguments, MEX automatically uses your current directory name (with all spaces replaced by underscores `_`) as the project goal.
 
 `mx init` produces **zero repository clutter**:
 - Creates `.vault/` (`00-INDEX.md`, `decisions.md`, `sessions/`) — your project memory graph.
@@ -132,7 +133,7 @@ MEX splits context into two specialized tiers to prevent agent context rot while
 | Command | Agent Slash Equivalent | Description |
 | --- | --- | --- |
 | `mx install` | — | One-time global setup (`~/.local/bin/mx`, skills, extensions, MCP). |
-| `mx init [goal] [--collection ...] [-y]` | `/mx init [goal]` | Initialize `.vault/` with dedicated collection (interactive wizard in TTY; `-y` for defaults). |
+| `mx init [options]` | `/mx init` | Initialize `.vault/` (interactive wizard in TTY; `-y` uses directory name as goal). |
 | `mx bootstrap` | `/mx bootstrap` | Tier-1 Session Start: print `00-INDEX.md` + latest session node. |
 | `mx compact [payload]` | `/mx compact` | Auto-extracts from Git & OMP history (zero args), writes `.vault/sessions/` node, and embeds to Qdrant. |
 | `mx recall "<query>" [limit]` | `/mx recall <query>` | Tier-2 Semantic Search in Qdrant + 1-hop `[[wikilinks]]` summaries. |
