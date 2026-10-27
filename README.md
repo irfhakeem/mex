@@ -102,7 +102,23 @@ QDRANT_COLLECTION=mex_knowledge
 
 ---
 
-## 3. CLI & Slash Commands
+## 3. Dual-Layer Architecture: Lean Vault + Deep Qdrant Context
+
+MEX splits context into two specialized tiers to prevent agent context rot while preserving complete architectural rationale:
+
+1. **Tier-1: Lean Obsidian Vault (`.vault/*.md`)**
+   - **Purpose**: Fast human browsing and lightweight agent bootstrap (`mx bootstrap`).
+   - **Contents**: Concise `## Intent` (1-2 sentence problem statement), `## Summary`, `## Decisions`, and `## Open Tasks`.
+   - **Footprint**: Kept strictly under 50 lines to minimize context window consumption when agents auto-bootstrap.
+
+2. **Tier-2: Deep Semantic Memory (Qdrant Vector Store)**
+   - **Purpose**: On-demand semantic recall (`mx recall "<query>"`).
+   - **Contents**: Full, raw user prompts extracted from `history.db`, complete implementation plans and architecture specs from `docs/superpowers/plans/` or `PLAN.md`, and code diff context.
+   - **Semantic Search**: Allows agents to ask "why did we choose X?" or "what was the architecture trade-off for Y?" and retrieve exact rationale vectors.
+
+---
+
+## 4. CLI & Slash Commands
 
 | Command | Agent Slash Equivalent | Description |
 | --- | --- | --- |
@@ -116,7 +132,7 @@ QDRANT_COLLECTION=mex_knowledge
 | `mx config [path\|show]` | — | Inspect active global/project configuration paths or resolved settings. |
 ---
 
-## 4. Connecting Obsidian Graph View
+## 5. Connecting Obsidian Graph View
 
 1. Open **Obsidian** -> **Open folder as vault**.
 2. Select your project's `.vault/` directory.
@@ -127,7 +143,7 @@ QDRANT_COLLECTION=mex_knowledge
 
 ---
 
-## 5. Uninstallation (Clean All Related with MEX)
+## 6. Uninstallation (Clean All Related with MEX)
 
 If you no longer need MEX and want to completely clean your machine and projects:
 
