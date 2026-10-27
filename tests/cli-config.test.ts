@@ -18,7 +18,7 @@ describe("CLI Config Commands", () => {
     expect(parsed.globalConfig.path).toContain("config.json");
     expect(typeof parsed.globalConfig.exists).toBe("boolean");
     expect(parsed.projectConfig).toBeDefined();
-    expect(parsed.projectConfig.path).toBe(path.join(tmpProject, ".vault", "mex.json"));
+    expect(parsed.projectConfig.path).toBe(path.join(tmpProject, ".vault", "mx.json"));
   });
 
   test("mex config show outputs resolved configuration", async () => {
@@ -34,8 +34,9 @@ describe("CLI Config Commands", () => {
     expect(parsed.qdrantCollection).toBeDefined();
   });
 
-  test("mex --help lists config command", async () => {
+  test("mx --help lists config command and uses mx binary name", async () => {
     const help = await runCli(["--help"]);
     expect(help).toContain("config [path|show]");
+    expect(help).toContain("mx <command>");
   });
 });

@@ -213,7 +213,7 @@ describe("Multi-Harness Project Initializer & Global Installer", () => {
         mexRootDir: "/opt/mex",
       });
       expect(res.globalConfigPath).toBe(
-        path.join(tmpDir, "custom-config", "mex", "config.json")
+        path.join(tmpDir, "custom-config", "mx", "config.json")
       );
       expect(fs.existsSync(res.globalConfigPath)).toBe(true);
     } finally {

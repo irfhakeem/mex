@@ -4,7 +4,9 @@
   "description": "Local GraphRAG Memory & Context Engine for AI Agents (Obsidian + Dual-Mode Embedding + Qdrant)",
   "type": "module",
   "bin": {
+    "mx": "./src/cli.ts",
     "mex": "./src/cli.ts",
+    "mx-mcp": "./src/mcp.ts",
     "mex-mcp": "./src/mcp.ts"
   },
   "scripts": {
