@@ -81,18 +81,19 @@ function buildMarkedRulesBlock(projectId: string, mexRootDir: string): string {
 function buildSkillMarkdown(mexRootDir: string): string {
   return [
     "---",
-    "name: mex",
-    'description: "Use for /mex init, /mex compact, /mex recall, /mex bootstrap, or managing Obsidian .vault + Qdrant long-term project memory."',
+    "name: mx",
+    'description: "Use for /mx init, /mx compact, /mx recall, /mx bootstrap, /mx config, or managing Obsidian .vault + Qdrant long-term project memory."',
     "---",
     "",
-    "# MEX — Memory & Context Engine Skill",
+    "# MX — Memory & Context Engine Skill",
     "",
     "## Commands",
-    `- \`/mex init [goal]\`: Run \`bun run ${mexRootDir}/src/cli.ts init "<goal>"\` to initialize \`.vault/\` and harness adapters (\`omp\`, \`pi\`, \`claude\`, \`antigravity\`).`,
-    `- \`/mex bootstrap\`: Run \`bun run ${mexRootDir}/src/cli.ts bootstrap\` to load \`.vault/00-INDEX.md\` + latest session node.`,
-    `- \`/mex compact\`: Compact current session into Obsidian .vault/ and Qdrant. Auto-extracts decisions, summary, and files from Git & OMP history when called without arguments (\`bun run ${mexRootDir}/src/cli.ts compact\`).`,
-    `- \`/mex recall <query>\`: Call \`mex_recall\` tool or \`bun run ${mexRootDir}/src/cli.ts recall "<query>"\` to search Qdrant + 1-hop Obsidian links.`,
-    `- \`/mex reindex\`: Run \`bun run ${mexRootDir}/src/cli.ts reindex\` to sync manual Obsidian edits to Qdrant.`,
+    `- \`/mx init [goal]\`: Run \`bun run ${mexRootDir}/src/cli.ts init "<goal>"\` to initialize \`.vault/\` and harness adapters (\`omp\`, \`pi\`, \`claude\`, \`antigravity\`). (Alias: \`/mex init\`)`,
+    `- \`/mx bootstrap\`: Run \`bun run ${mexRootDir}/src/cli.ts bootstrap\` to load \`.vault/00-INDEX.md\` + latest session node.`,
+    `- \`/mx compact\`: Compact current session into Obsidian .vault/ and Qdrant. Auto-extracts decisions, summary, and files from Git & OMP history when called without arguments (\`bun run ${mexRootDir}/src/cli.ts compact\`).`,
+    `- \`/mx recall <query>\`: Call \`mex_recall\` tool or \`bun run ${mexRootDir}/src/cli.ts recall "<query>"\` to search Qdrant + 1-hop Obsidian links.`,
+    `- \`/mx config [path|show]\`: Inspect active configuration paths or resolved settings.`,
+    `- \`/mx reindex\`: Run \`bun run ${mexRootDir}/src/cli.ts reindex\` to sync manual Obsidian edits to Qdrant.`,
     "",
   ].join("\n");
 }
@@ -215,6 +216,11 @@ function mergeMcpJson(mcpPath: string, mexRootDir: string): void {
       ? (data.mcpServers as Record<string, unknown>)
       : {};
 
+  servers.mx = {
+    type: "stdio",
+    command: "bun",
+    args: ["run", path.join(mexRootDir, "src", "mcp.ts")],
+  };
   servers.mex = {
     type: "stdio",
     command: "bun",
@@ -395,10 +401,10 @@ export function installGlobalMex(
   const mexRootDir =
     opts.mexRootDir || path.resolve(import.meta.dir, "..", "..");
 
-  // 1. Executable wrapper at ~/.local/bin/mex
+  // 1. Executable wrapper at ~/.local/bin/mx
   const binDir = path.join(homeDir, ".local", "bin");
   fs.mkdirSync(binDir, { recursive: true });
-  const binPath = path.join(binDir, "mex");
+  const binPath = path.join(binDir, "mx");
   const launcherScript = [
     "#!/usr/bin/env sh",
     `exec bun run "${path.join(mexRootDir, "src", "cli.ts")}" "$@"`,
@@ -406,23 +412,43 @@ export function installGlobalMex(
   ].join("\n");
   fs.writeFileSync(binPath, launcherScript, { encoding: "utf8", mode: 0o755 });
   fs.chmodSync(binPath, 0o755);
+  safeRm(path.join(binDir, "mex"));
 
-  // 2. Global skill at ~/.agents/skills/mex/SKILL.md
+  // 2. Global skill at ~/.agents/skills/mx/SKILL.md
   const globalSkillPath = path.join(
     homeDir,
     ".agents",
     "skills",
-    "mex",
+    "mx",
     "SKILL.md"
   );
   fs.mkdirSync(path.dirname(globalSkillPath), { recursive: true });
   fs.writeFileSync(globalSkillPath, buildSkillMarkdown(mexRootDir), "utf8");
+  safeRm(path.join(homeDir, ".agents", "skills", "mex"));
 
-  // 3. Global config scaffold at ~/.config/mex/config.json (or XDG_CONFIG_HOME)
+  // 3. Global harness extensions for OMP and Pi
+  const extCode = buildOmpPiExtensionCode(mexRootDir);
+  const ompExtDir = path.join(homeDir, ".omp", "extensions", "mx");
+  fs.mkdirSync(ompExtDir, { recursive: true });
+  fs.writeFileSync(path.join(ompExtDir, "index.ts"), extCode, "utf8");
+  mergeJsonSettingsExtensions(
+    path.join(homeDir, ".omp", "settings.json"),
+    "./extensions/mx"
+  );
+
+  const piExtDir = path.join(homeDir, ".pi", "extensions", "mx");
+  fs.mkdirSync(piExtDir, { recursive: true });
+  fs.writeFileSync(path.join(piExtDir, "index.ts"), extCode, "utf8");
+  mergeJsonSettingsExtensions(
+    path.join(homeDir, ".pi", "settings.json"),
+    "./extensions/mx"
+  );
+
+  // 4. Global config scaffold at ~/.config/mx/config.json (or XDG_CONFIG_HOME)
   const globalConfigTarget = getGlobalConfigPath(process.env, homeDir);
   const scaffoldRes = scaffoldGlobalConfig(globalConfigTarget);
 
-  // 4. Merge MCP into ~/.omp/agent/mcp.json
+  // 5. Merge MCP into ~/.omp/agent/mcp.json
   const ompMcpPath = path.join(homeDir, ".omp", "agent", "mcp.json");
   mergeMcpJson(ompMcpPath, mexRootDir);
 
@@ -609,22 +635,40 @@ export function uninstallGlobalMex(
   const homeDir = opts.homeDir || os.homedir();
   const removedPaths: string[] = [];
 
-  // 1. ~/.local/bin/mex
-  const binPath = path.join(homeDir, ".local", "bin", "mex");
-  if (safeRm(binPath)) {
-    removedPaths.push(binPath);
-  }
+  // 1. ~/.local/bin/mx and ~/.local/bin/mex
+  const binMx = path.join(homeDir, ".local", "bin", "mx");
+  if (safeRm(binMx)) removedPaths.push(binMx);
+  const binMex = path.join(homeDir, ".local", "bin", "mex");
+  if (safeRm(binMex)) removedPaths.push(binMex);
 
-  // 2. ~/.agents/skills/mex
-  const skillDir = path.join(homeDir, ".agents", "skills", "mex");
-  if (safeRm(skillDir)) {
-    removedPaths.push(skillDir);
-  }
+  // 2. ~/.agents/skills/mx and ~/.agents/skills/mex
+  const skillMx = path.join(homeDir, ".agents", "skills", "mx");
+  if (safeRm(skillMx)) removedPaths.push(skillMx);
+  const skillMex = path.join(homeDir, ".agents", "skills", "mex");
+  if (safeRm(skillMex)) removedPaths.push(skillMex);
 
-  // 3. Remove mex from ~/.omp/agent/mcp.json
+  // 3. Global extensions
+  const ompExt = path.join(homeDir, ".omp", "extensions", "mx");
+  if (safeRm(ompExt)) removedPaths.push(ompExt);
+  unmergeJsonSettingsExtensions(
+    path.join(homeDir, ".omp", "settings.json"),
+    "./extensions/mx"
+  );
+
+  const piExt = path.join(homeDir, ".pi", "extensions", "mx");
+  if (safeRm(piExt)) removedPaths.push(piExt);
+  unmergeJsonSettingsExtensions(
+    path.join(homeDir, ".pi", "settings.json"),
+    "./extensions/mx"
+  );
+
+  // 4. Remove mx and mex from ~/.omp/agent/mcp.json
   const ompMcpPath = path.join(homeDir, ".omp", "agent", "mcp.json");
-  if (unmergeMcpJson(ompMcpPath, "mex")) {
-    removedPaths.push(`${ompMcpPath} (removed mex server)`);
+  let unmergedAny = false;
+  if (unmergeMcpJson(ompMcpPath, "mx")) unmergedAny = true;
+  if (unmergeMcpJson(ompMcpPath, "mex")) unmergedAny = true;
+  if (unmergedAny) {
+    removedPaths.push(`${ompMcpPath} (removed mx/mex server)`);
   }
 
   return { removedPaths };

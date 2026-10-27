@@ -225,6 +225,33 @@ describe("Multi-Harness Project Initializer & Global Installer", () => {
     }
   });
 
+  test("installGlobalMex installs mx binary, global skill, OMP/Pi extensions, and MCP server in one call", () => {
+    const fakeHome = fs.mkdtempSync(path.join(os.tmpdir(), "mx-global-inst-"));
+    const binDir = path.join(fakeHome, ".local", "bin");
+    fs.mkdirSync(binDir, { recursive: true });
+    fs.writeFileSync(path.join(binDir, "mex"), "#!/usr/bin/env sh\nexit 1\n");
+
+    const res = installGlobalMex({
+      homeDir: fakeHome,
+      mexRootDir: "/opt/mex",
+    });
+
+    // Binary installed as mx, legacy mex removed
+    expect(res.binPath).toBe(path.join(binDir, "mx"));
+    expect(fs.existsSync(res.binPath)).toBe(true);
+    expect(fs.existsSync(path.join(binDir, "mex"))).toBe(false);
+
+    // Global skill installed under mx
+    expect(res.globalSkillPath).toContain(path.join("skills", "mx", "SKILL.md"));
+    expect(fs.existsSync(res.globalSkillPath)).toBe(true);
+
+    // Global OMP and Pi extensions installed
+    const ompExt = path.join(fakeHome, ".omp", "extensions", "mx", "index.ts");
+    const piExt = path.join(fakeHome, ".pi", "extensions", "mx", "index.ts");
+    expect(fs.existsSync(ompExt)).toBe(true);
+    expect(fs.existsSync(piExt)).toBe(true);
+  });
+
   test("uninstallGlobalMex cleans launcher, global skill, and removes mex from ~/.omp/agent/mcp.json", () => {
     const fakeHome = fs.mkdtempSync(path.join(os.tmpdir(), "mex-uninst-home-"));
     const ompAgentDir = path.join(fakeHome, ".omp", "agent");
