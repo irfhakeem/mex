@@ -39,6 +39,47 @@ export function sanitizeCollectionName(raw: string): string {
   return cleaned.length > 0 ? cleaned : "mex_knowledge";
 }
 
+export function validateCollection(
+  val: string | undefined,
+  defaultCollection: string
+): string | undefined {
+  if (val === undefined) return undefined;
+  const trimmed = val.trim();
+  if (trimmed.length === 0) return undefined;
+  if (!/^[a-zA-Z0-9_]+$/.test(trimmed)) {
+    return "Collection name can only contain letters, numbers, and underscores (a-z, 0-9, _)";
+  }
+  return undefined;
+}
+
+export function validateDimensions(
+  val: string | undefined,
+  defaultDims: number
+): string | undefined {
+  if (val === undefined) return undefined;
+  const trimmed = val.trim();
+  if (trimmed.length === 0) return undefined;
+  if (!/^\d+$/.test(trimmed)) {
+    return "Dimensions must be a positive integer (e.g. 768, 1536)";
+  }
+  const n = Number.parseInt(trimmed, 10);
+  if (!Number.isFinite(n) || n <= 0) {
+    return "Dimensions must be a positive integer (e.g. 768, 1536)";
+  }
+  return undefined;
+}
+
+export function validateApiKey(
+  val: string | undefined,
+  provider: string,
+  hasGlobalKey: boolean
+): string | undefined {
+  const hasValue = typeof val === "string" && val.trim().length > 0;
+  if (!hasValue && !hasGlobalKey) {
+    return `API key is required for ${provider} unless configured in global config`;
+  }
+  return undefined;
+}
 export async function promptInteractiveInit(
   opts: InteractiveInitOptions
 ): Promise<InteractiveInitAnswers> {
@@ -70,10 +111,7 @@ export async function promptInteractiveInit(
       placeholder: defaultCollection,
       defaultValue: defaultCollection,
       validate(val) {
-        const v = val.trim() || defaultCollection;
-        if (!/^[a-zA-Z0-9_]+$/.test(v)) {
-          return "Collection name can only contain letters, numbers, and underscores (a-z, 0-9, _)";
-        }
+        return validateCollection(val, defaultCollection);
       },
     });
     handleCancel(collectionAnswer);
@@ -146,10 +184,7 @@ export async function promptInteractiveInit(
       placeholder: String(defaultDims),
       defaultValue: String(defaultDims),
       validate(val) {
-        const n = Number.parseInt(val.trim() || String(defaultDims), 10);
-        if (!Number.isFinite(n) || n <= 0) {
-          return "Dimensions must be a positive integer (e.g. 768, 1536)";
-        }
+        return validateDimensions(val, defaultDims);
       },
     });
     handleCancel(dimsAnswer);
@@ -166,9 +201,7 @@ export async function promptInteractiveInit(
       message: `API key for ${provider} ${hint}`.trim(),
       mask: "•",
       validate(val) {
-        if (!val && !hasGlobalKey) {
-          return `API key is required for ${provider} unless configured in global config`;
-        }
+        return validateApiKey(val, provider, hasGlobalKey);
       },
     });
     handleCancel(keyAnswer);

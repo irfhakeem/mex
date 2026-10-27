@@ -13,6 +13,9 @@ import {
   maskSecret,
   sanitizeCollectionName,
   shortenPath,
+  validateApiKey,
+  validateCollection,
+  validateDimensions,
 } from "../src/ui";
 
 describe("UI Redesign & Terminal UX", () => {
@@ -40,6 +43,55 @@ describe("UI Redesign & Terminal UX", () => {
     expect(sanitizeCollectionName("My-Test-App!")).toBe("my_test_app");
     expect(sanitizeCollectionName("123_456")).toBe("123_456");
     expect(sanitizeCollectionName("___")).toBe("mex_knowledge");
+  });
+
+  test("validateDimensions handles happy, edge, and sad paths safely without throwing", () => {
+    // Happy path: valid integer string
+    expect(validateDimensions("1536", 768)).toBeUndefined();
+    expect(validateDimensions("768", 768)).toBeUndefined();
+
+    // Edge path: undefined or empty or whitespace (Enter accepts default)
+    expect(validateDimensions(undefined, 768)).toBeUndefined();
+    expect(validateDimensions("", 768)).toBeUndefined();
+    expect(validateDimensions("   ", 768)).toBeUndefined();
+
+    // Sad path: negative, zero, float, non-numeric strings
+    expect(validateDimensions("-5", 768)).toContain("positive integer");
+    expect(validateDimensions("0", 768)).toContain("positive integer");
+    expect(validateDimensions("abc", 768)).toContain("positive integer");
+    expect(validateDimensions("12.5", 768)).toContain("positive integer");
+    expect(validateDimensions("768px", 768)).toContain("positive integer");
+  });
+
+  test("validateCollection handles happy, edge, and sad paths safely without throwing", () => {
+    // Happy path: alphanumeric with underscores
+    expect(validateCollection("mex_my_app", "mex_default")).toBeUndefined();
+    expect(validateCollection("billing_2026", "mex_default")).toBeUndefined();
+
+    // Edge path: undefined or empty string (Enter accepts default)
+    expect(validateCollection(undefined, "mex_default")).toBeUndefined();
+    expect(validateCollection("", "mex_default")).toBeUndefined();
+    expect(validateCollection("   ", "mex_default")).toBeUndefined();
+
+    // Sad path: spaces, hyphens, special symbols
+    expect(validateCollection("my app", "mex_default")).toContain("letters, numbers");
+    expect(validateCollection("my-app", "mex_default")).toContain("letters, numbers");
+    expect(validateCollection("test@!", "mex_default")).toContain("letters, numbers");
+  });
+
+  test("validateApiKey handles happy, edge, and sad paths safely", () => {
+    // Happy path: entered key
+    expect(validateApiKey("sk-proj-test", "openai", false)).toBeUndefined();
+
+    // Edge path: empty/undefined when global key is configured
+    expect(validateApiKey(undefined, "openai", true)).toBeUndefined();
+    expect(validateApiKey("", "openai", true)).toBeUndefined();
+    expect(validateApiKey("   ", "openai", true)).toBeUndefined();
+
+    // Sad path: empty/undefined when NO global key exists
+    expect(validateApiKey(undefined, "openai", false)).toContain("API key is required");
+    expect(validateApiKey("", "openai", false)).toContain("API key is required");
+    expect(validateApiKey("   ", "openai", false)).toContain("API key is required");
   });
 
   test("formatNonInteractiveSummary formats aligned summary block with next steps", () => {
