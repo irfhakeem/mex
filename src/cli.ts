@@ -159,12 +159,14 @@ export async function runCli(
 
   if (cmd === "bootstrap") {
     const res = await engine.bootstrap();
-    return [
-      `# MEX Bootstrap (${res.projectId})`,
-      "",
-      res.indexMarkdown,
-      res.latestSession ? res.latestSession.rawMarkdown : "",
-    ].join("\n");
+    return isJson
+      ? JSON.stringify(res, null, 2)
+      : [
+          `# MEX Bootstrap (${res.projectId})`,
+          "",
+          res.indexMarkdown,
+          res.latestSession ? res.latestSession.rawMarkdown : "",
+        ].join("\n");
   }
 
   if (cmd === "compact") {

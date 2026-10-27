@@ -3,8 +3,11 @@ import type { InstallGlobalMexResult } from "../harness/installer";
 import type { MexConfig, RecallResult } from "../types";
 
 export function shortenPath(filePath: string, homeDir: string = os.homedir()): string {
-  if (homeDir && filePath.startsWith(homeDir)) {
-    return `~${filePath.slice(homeDir.length)}`;
+  if (!homeDir) return filePath;
+  if (filePath === homeDir) return "~";
+  const prefix = homeDir.endsWith("/") ? homeDir : `${homeDir}/`;
+  if (filePath.startsWith(prefix)) {
+    return `~/${filePath.slice(prefix.length)}`;
   }
   return filePath;
 }
@@ -14,7 +17,7 @@ export function maskSecret(secret?: string): string {
     return "not set";
   }
   const s = secret.trim();
-  if (s.length <= 10) {
+  if (s.length < 16) {
     return "********";
   }
   return `${s.slice(0, 8)}****${s.slice(-4)}`;
@@ -151,8 +154,12 @@ export function formatConfigPathOutput(
   ].join("\n");
 }
 
-export function formatConfigShowOutput(cfg: MexConfig): string {
+export function formatConfigShowOutput(
+  cfg: MexConfig,
+  homeDir: string = os.homedir()
+): string {
   const maskedKey = maskSecret(cfg.embeddingApiKey);
+  const maskedQdrantKey = maskSecret(cfg.qdrantApiKey);
   return [
     `⚙️  Active Configuration (${cfg.projectId})`,
     "",
@@ -160,8 +167,9 @@ export function formatConfigShowOutput(cfg: MexConfig): string {
     `  • Embedding Model:    ${cfg.embeddingModel} (${cfg.embeddingDimensions} dims)`,
     `  • API Key:            ${maskedKey}`,
     `  • Qdrant Endpoint:    ${cfg.qdrantUrl} (collection: ${cfg.qdrantCollection})`,
+    `  • Qdrant API Key:     ${maskedQdrantKey}`,
     `  • Ollama Base URL:    ${cfg.ollamaBaseUrl}`,
-    `  • Working Directory:  ${cfg.cwd}`,
+    `  • Working Directory:  ${shortenPath(cfg.cwd, homeDir)}`,
   ].join("\n");
 }
 
@@ -170,13 +178,16 @@ export interface UninstallResultPayload {
   project?: { cleanedItems: string[] };
 }
 
-export function formatUninstallOutput(res: UninstallResultPayload): string {
+export function formatUninstallOutput(
+  res: UninstallResultPayload,
+  homeDir: string = os.homedir()
+): string {
   const lines = ["🧹 Uninstallation Completed", ""];
 
   if (res.global && res.global.removedPaths.length > 0) {
     lines.push("  • Global Components Cleaned:");
     for (const p of res.global.removedPaths) {
-      lines.push(`    - ${p}`);
+      lines.push(`    - ${shortenPath(p, homeDir)}`);
     }
   }
 

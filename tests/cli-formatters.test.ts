@@ -13,14 +13,18 @@ import {
 } from "../src/cli/formatters";
 
 describe("CLI Formatters", () => {
-  test("shortenPath replaces home directory with ~", () => {
+  test("shortenPath replaces home directory with ~ and respects path boundaries", () => {
     expect(shortenPath("/Users/alice/.local/bin/mx", "/Users/alice")).toBe(
       "~/.local/bin/mx"
     );
+    expect(shortenPath("/Users/alice", "/Users/alice")).toBe("~");
+    expect(shortenPath("/Users/alice-dev", "/Users/alice")).toBe("/Users/alice-dev");
   });
 
-  test("maskSecret masks middle characters of API keys", () => {
+  test("maskSecret masks middle characters of API keys and conceals short keys", () => {
     expect(maskSecret("sk-proj-1234567890abcdef")).toBe("sk-proj-****cdef");
+    expect(maskSecret("short-token")).toBe("********");
+    expect(maskSecret("12-chars-key")).toBe("********");
     expect(maskSecret("")).toBe("not set");
     expect(maskSecret(undefined)).toBe("not set");
   });
@@ -129,6 +133,7 @@ describe("CLI Formatters", () => {
     expect(out).toContain("demo-app");
     expect(out).toContain("openai (online)");
     expect(out).toContain("sk-proj-****2345");
+    expect(out).toContain("Qdrant API Key:");
     expect(out).not.toContain("secret-key");
   });
 

@@ -47,4 +47,27 @@ describe("CLI Config Commands", () => {
     expect(help).toContain("mx <command>");
     expect(help).toContain("--json");
   });
+
+  test("mx bootstrap returns markdown by default and structured json with --json", async () => {
+    const tmpProject = fs.mkdtempSync(path.join(os.tmpdir(), "mex-cli-boot-"));
+    const mockEngine = {
+      vault: { cwd: tmpProject },
+      projectId: "boot-test",
+      bootstrap: async () => ({
+        projectId: "boot-test",
+        indexMarkdown: "# Hub",
+        decisionsMarkdown: "# Decisions",
+        latestSession: null,
+      }),
+    } as unknown as MexEngine;
+
+    const mdOut = await runCli(["bootstrap"], mockEngine);
+    expect(mdOut).toContain("# MEX Bootstrap");
+    expect(() => JSON.parse(mdOut)).toThrow();
+
+    const jsonOut = await runCli(["bootstrap", "--json"], mockEngine);
+    const parsed = JSON.parse(jsonOut);
+    expect(parsed.projectId).toBe("boot-test");
+    expect(parsed.indexMarkdown).toBe("# Hub");
+  });
 });
