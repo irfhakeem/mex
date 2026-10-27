@@ -172,15 +172,15 @@ export async function runCli(
     const isInteractive =
       process.stdin.isTTY &&
       !isYes &&
-      !isJson &&
-      goalParts.length === 0 &&
-      !customCollection;
+      !isJson;
 
     if (isInteractive) {
       const globalConfig = loadConfig(process.env, engine.vault.cwd);
       const answers = await runInitWizard({
         cwd: engine.vault.cwd,
         defaultProjectId: engine.projectId,
+        initialGoal: goal,
+        initialCollection: customCollection,
         globalConfig,
       });
       const res = await engine.init(answers.goal, harnesses, {

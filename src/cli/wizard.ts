@@ -12,6 +12,8 @@ export function sanitizeCollectionName(raw: string): string {
 export interface InitWizardOptions {
   cwd: string;
   defaultProjectId: string;
+  initialGoal?: string;
+  initialCollection?: string;
   globalConfig: MexConfig;
   stdin?: NodeJS.ReadableStream;
   stdout?: NodeJS.WritableStream;
@@ -52,20 +54,22 @@ export async function runInitWizard(
     stdout.write("\n✨ MEX Interactive Project Setup\n\n");
 
     // 1. Goal
+    const defaultGoal = opts.initialGoal || "Build intelligent application";
     const goalAnswer = await askQuestion(
       rl,
       "  ? Core Project Goal",
-      "Build intelligent application"
+      defaultGoal
     );
 
     // 2. Collection
-    const defaultCollection = sanitizeCollectionName(`mex_${opts.defaultProjectId}`);
+    const defaultCollection =
+      opts.initialCollection ||
+      sanitizeCollectionName(`mex_${opts.defaultProjectId}`);
     const collectionAnswer = await askQuestion(
       rl,
       `  ? Qdrant Collection Name [global: ${opts.globalConfig.qdrantCollection}]`,
       defaultCollection
     );
-
     // 3. Provider
     const globalProvider = opts.globalConfig.embeddingProvider;
     const providerAnswer = (
