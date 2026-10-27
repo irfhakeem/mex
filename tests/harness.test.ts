@@ -158,6 +158,50 @@ describe("Multi-Harness Project Initializer & Global Installer", () => {
     expect(ompMcp.mcpServers.mex.args).toContain("/opt/mex/src/mcp.ts");
   });
 
+  test("installGlobalMex scaffolds global config.json without overwriting and registers MCP server without static env", () => {
+    const fakeHome = fs.mkdtempSync(path.join(os.tmpdir(), "mex-install-cfg-"));
+    const ompAgentDir = path.join(fakeHome, ".omp", "agent");
+    fs.mkdirSync(ompAgentDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(ompAgentDir, "mcp.json"),
+      JSON.stringify({ mcpServers: {} }, null, 2),
+      "utf8"
+    );
+
+    const res1 = installGlobalMex({
+      homeDir: fakeHome,
+      mexRootDir: "/opt/mex",
+    });
+
+    expect(res1.globalConfigPath).toBeDefined();
+    expect(fs.existsSync(res1.globalConfigPath)).toBe(true);
+    expect(res1.configCreated).toBe(true);
+
+    const rawConfig = fs.readFileSync(res1.globalConfigPath, "utf8");
+    const parsedConfig = JSON.parse(rawConfig);
+    expect(parsedConfig.embeddingProvider).toBe("ollama");
+    expect(parsedConfig.ollamaBaseUrl).toBe("http://localhost:11434");
+
+    // Modify user config to verify install is non-destructive on re-run
+    parsedConfig.embeddingProvider = "gemini";
+    parsedConfig.embeddingApiKey = "my-secret-key";
+    fs.writeFileSync(res1.globalConfigPath, JSON.stringify(parsedConfig, null, 2), "utf8");
+
+    const res2 = installGlobalMex({
+      homeDir: fakeHome,
+      mexRootDir: "/opt/mex",
+    });
+    expect(res2.configCreated).toBe(false);
+    const preservedConfig = JSON.parse(fs.readFileSync(res1.globalConfigPath, "utf8"));
+    expect(preservedConfig.embeddingProvider).toBe("gemini");
+    expect(preservedConfig.embeddingApiKey).toBe("my-secret-key");
+
+    // Verify MCP server config does NOT have static env block
+    const ompMcp = JSON.parse(fs.readFileSync(res1.ompMcpPath, "utf8"));
+    expect(ompMcp.mcpServers.mex).toBeDefined();
+    expect(ompMcp.mcpServers.mex.env).toBeUndefined();
+  });
+
   test("uninstallGlobalMex cleans launcher, global skill, and removes mex from ~/.omp/agent/mcp.json", () => {
     const fakeHome = fs.mkdtempSync(path.join(os.tmpdir(), "mex-uninst-home-"));
     const ompAgentDir = path.join(fakeHome, ".omp", "agent");

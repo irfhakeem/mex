@@ -1,8 +1,8 @@
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
+import { getGlobalConfigPath } from "../config";
 import type { HarnessTarget } from "../types";
-
 export const ALL_HARNESS_TARGETS: HarnessTarget[] = [
   "omp",
   "pi",
@@ -197,7 +197,6 @@ function mergeJsonSettingsExtensions(
   data.extensions = exts;
   fs.writeFileSync(settingsPath, `${JSON.stringify(data, null, 2)}\n`, "utf8");
 }
-
 function mergeMcpJson(mcpPath: string, mexRootDir: string): void {
   fs.mkdirSync(path.dirname(mcpPath), { recursive: true });
   let data: Record<string, unknown> = {};
@@ -220,12 +219,6 @@ function mergeMcpJson(mcpPath: string, mexRootDir: string): void {
     type: "stdio",
     command: "bun",
     args: ["run", path.join(mexRootDir, "src", "mcp.ts")],
-    env: {
-      EMBEDDING_PROVIDER: process.env.EMBEDDING_PROVIDER || "ollama",
-      OLLAMA_BASE_URL: process.env.OLLAMA_BASE_URL || "http://localhost:11434",
-      QDRANT_URL: process.env.QDRANT_URL || "http://localhost:6333",
-      QDRANT_COLLECTION: process.env.QDRANT_COLLECTION || "mex_knowledge",
-    },
   };
   data.mcpServers = servers;
   fs.writeFileSync(mcpPath, `${JSON.stringify(data, null, 2)}\n`, "utf8");
@@ -369,6 +362,30 @@ export interface InstallGlobalMexResult {
   binPath: string;
   globalSkillPath: string;
   ompMcpPath: string;
+  globalConfigPath: string;
+  configCreated: boolean;
+}
+
+export function scaffoldGlobalConfig(
+  targetPath?: string
+): { path: string; created: boolean } {
+  const configPath = targetPath || getGlobalConfigPath();
+  if (fs.existsSync(configPath)) {
+    return { path: configPath, created: false };
+  }
+  fs.mkdirSync(path.dirname(configPath), { recursive: true });
+  const template = {
+    $schema: "https://raw.githubusercontent.com/irfhakeem/mex/main/mex.schema.json",
+    embeddingProvider: "ollama",
+    embeddingApiKey: "",
+    embeddingModel: "nomic-embed-text",
+    embeddingDimensions: 768,
+    ollamaBaseUrl: "http://localhost:11434",
+    qdrantUrl: "http://localhost:6333",
+    qdrantCollection: "mex_knowledge",
+  };
+  fs.writeFileSync(configPath, `${JSON.stringify(template, null, 2)}\n`, "utf8");
+  return { path: configPath, created: true };
 }
 
 export function installGlobalMex(
@@ -401,7 +418,11 @@ export function installGlobalMex(
   fs.mkdirSync(path.dirname(globalSkillPath), { recursive: true });
   fs.writeFileSync(globalSkillPath, buildSkillMarkdown(mexRootDir), "utf8");
 
-  // 3. Merge MCP into ~/.omp/agent/mcp.json
+  // 3. Global config scaffold at ~/.config/mex/config.json
+  const globalConfigTarget = path.join(homeDir, ".config", "mex", "config.json");
+  const scaffoldRes = scaffoldGlobalConfig(globalConfigTarget);
+
+  // 4. Merge MCP into ~/.omp/agent/mcp.json
   const ompMcpPath = path.join(homeDir, ".omp", "agent", "mcp.json");
   mergeMcpJson(ompMcpPath, mexRootDir);
 
@@ -409,6 +430,8 @@ export function installGlobalMex(
     binPath,
     globalSkillPath,
     ompMcpPath,
+    globalConfigPath: scaffoldRes.path,
+    configCreated: scaffoldRes.created,
   };
 }
 function safeRm(targetPath: string): boolean {
