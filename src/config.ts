@@ -9,10 +9,11 @@ import type {
 } from "./types";
 
 export function getGlobalConfigPath(
-  env: Record<string, string | undefined> = process.env
+  env: Record<string, string | undefined> = process.env,
+  homeDir: string = os.homedir()
 ): string {
   const configHome =
-    env.XDG_CONFIG_HOME?.trim() || path.join(os.homedir(), ".config");
+    env.XDG_CONFIG_HOME?.trim() || path.join(homeDir, ".config");
   return path.join(configHome, "mex", "config.json");
 }
 

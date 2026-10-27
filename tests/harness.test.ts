@@ -202,12 +202,14 @@ describe("Multi-Harness Project Initializer & Global Installer", () => {
     expect(ompMcp.mcpServers.mex.env).toBeUndefined();
   });
 
-  test("installGlobalMex respects XDG_CONFIG_HOME when custom XDG path is set and homeDir is not explicitly overridden", () => {
+  test("installGlobalMex respects XDG_CONFIG_HOME when custom XDG path is set", () => {
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "mex-xdg-test-"));
+    const fakeHome = path.join(tmpDir, "home");
     const prevXdg = process.env.XDG_CONFIG_HOME;
     process.env.XDG_CONFIG_HOME = path.join(tmpDir, "custom-config");
     try {
       const res = installGlobalMex({
+        homeDir: fakeHome,
         mexRootDir: "/opt/mex",
       });
       expect(res.globalConfigPath).toBe(
