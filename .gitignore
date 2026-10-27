@@ -13,3 +13,4 @@ docs/
 node_modules/
 qdrant_data/
 .DS_Store
+.vault/.mex-cache.json
