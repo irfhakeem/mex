@@ -109,7 +109,7 @@ export class MexEngine {
   }
   async findSemanticRelatedSessions(
     text: string,
-    minSimilarity: number = 0.35,
+    minSimilarity: number = 0.25,
     limit: number = 3
   ): Promise<string[]> {
     try {
@@ -155,7 +155,7 @@ export class MexEngine {
     const queryText = `${baseInput.title} ${baseInput.summary} ${(baseInput.decisions || []).join(" ")}`;
     const semanticRelated = await this.findSemanticRelatedSessions(
       queryText,
-      0.35,
+      0.25,
       3
     );
 
