@@ -1,4 +1,5 @@
 import * as fs from "node:fs";
+import * as path from "node:path";
 import {
   formatCompactOutput,
   formatConfigPathOutput,
@@ -41,7 +42,7 @@ export async function runCli(
       "",
       "COMMANDS",
       "  install                      One-time global setup (~/.local/bin/mx, global skill, OMP MCP)",
-      "  init [goal]                  Initialize project memory .vault/ (interactive wizard in TTY)",
+      "  init [options]               Initialize project memory .vault/ (interactive wizard in TTY)",
       "  bootstrap                    Tier-1 session start: load project goal, decisions, and latest session",
       "  compact [payload]            Tier-2 session end: auto-compact via Git/OMP history, or pass title/JSON",
       "  recall <query> [limit]       Tier-2 recall: semantic search in Qdrant with 1-hop Obsidian links",
@@ -51,7 +52,7 @@ export async function runCli(
       "",
       "OPTIONS",
       "  --collection <name>          Custom Qdrant collection name (default: mex_<project_id>)",
-      "  -y, --yes                    Bypass interactive wizard and accept defaults",
+      "  -y, --yes                    Bypass interactive wizard (uses directory name as goal)",
       "  --standalone                 Scaffold local .mcp.json and harness adapters into project",
       "  --harness <targets>          Harnesses for --standalone: omp,pi,claude,antigravity or all (default: all)",
       "  --no-harness                 Initialize .vault/ only without standalone harness adapters",
@@ -68,10 +69,10 @@ export async function runCli(
       "  mx install",
       "",
       "  # 2. Initialize in your project repository",
-      "  mx init                                           # Interactive wizard",
-      '  mx init "Build payment gateway" -y                # Non-interactive with defaults',
-      '  mx init "Payment API" --collection custom_gateway # Dedicated Qdrant collection',
-      "  mx init --standalone                              # Scaffold local .mcp.json into repo",
+      "  mx init                                           # Interactive setup wizard",
+      "  mx init -y                                        # Auto-initialize with directory name as goal",
+      "  mx init --collection custom_gateway               # Specify custom Qdrant collection",
+      "  mx init --standalone                              # Scaffold local .mcp.json into repository",
       "",
       "  # 3. Start working: load project goal and latest session context",
       "  mx bootstrap",
@@ -165,7 +166,8 @@ export async function runCli(
       }
     }
 
-    const goal = goalParts.join(" ").trim() || undefined;
+    const cwdGoal = path.basename(engine.vault.cwd).replace(/\s+/g, "_");
+    const goal = goalParts.join(" ").trim() || cwdGoal;
     const harnesses =
       harnessRaw === "none" ? undefined : parseHarnessTargets(harnessRaw);
 

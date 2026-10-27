@@ -76,4 +76,25 @@ describe("CLI Config Commands", () => {
     expect(version).toContain("mex v1.0.0");
     expect(version).toContain("(CLI: mx)");
   });
+
+  test("mx init -y defaults goal to directory name with spaces replaced by underscores", async () => {
+    const tmpProject = fs.mkdtempSync(path.join(os.tmpdir(), "my test app "));
+    let capturedGoal: string | undefined = undefined;
+    const mockEngine = {
+      vault: { cwd: tmpProject },
+      projectId: "my_test_app",
+      init: async (goal?: string) => {
+        capturedGoal = goal;
+        return {
+          vaultPath: path.join(tmpProject, ".vault"),
+          indexPath: path.join(tmpProject, ".vault", "00-INDEX.md"),
+        };
+      },
+    } as unknown as MexEngine;
+
+    await runCli(["init", "-y"], mockEngine);
+    expect(capturedGoal).toBeDefined();
+    expect(capturedGoal).not.toContain(" ");
+    expect(capturedGoal).toContain("_");
+  });
 });

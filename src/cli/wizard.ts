@@ -54,7 +54,8 @@ export async function runInitWizard(
     stdout.write("\n✨ MEX Interactive Project Setup\n\n");
 
     // 1. Goal
-    const defaultGoal = opts.initialGoal || "Build intelligent application";
+    const defaultGoal =
+      opts.initialGoal || path.basename(opts.cwd).replace(/\s+/g, "_");
     const goalAnswer = await askQuestion(
       rl,
       "  ? Core Project Goal",
