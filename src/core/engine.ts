@@ -14,7 +14,11 @@ import type {
   SessionNode,
   VectorStorePort,
 } from "../types";
-import { chunkSessionMarkdown } from "../vault/chunker";
+import {
+  chunkSessionMarkdown,
+  deterministicUuid,
+  sha256Hex,
+} from "../vault/chunker";
 import { VaultManager } from "../vault/manager";
 
 export interface MexEngineDeps {
@@ -170,6 +174,56 @@ export class MexEngine {
 
     const node = await this.vault.writeCompactedSession(enrichedInput, now);
     const chunks = chunkSessionMarkdown(node.meta, node.body, node.filePath);
+
+    const headerPrefix = `[Project: ${node.meta.project} | Session: ${node.meta.session_id} (${node.meta.title}) | Date: ${node.meta.date} | Tags: ${node.meta.tags.join(", ")}]`;
+
+    if (
+      enrichedInput.user_prompt &&
+      enrichedInput.user_prompt.trim().length > 0
+    ) {
+      const promptContent = enrichedInput.user_prompt.trim().slice(0, 4000);
+      const contextualText = `${headerPrefix}\nSection: User Prompt & Context\n\n${promptContent}`;
+      chunks.push({
+        id: deterministicUuid(
+          `${node.meta.project}:${node.meta.session_id}:prompt`
+        ),
+        projectId: node.meta.project,
+        sessionId: node.meta.session_id,
+        filePath: node.filePath,
+        title: node.meta.title,
+        heading: "User Prompt & Context",
+        date: node.meta.date,
+        tags: [...node.meta.tags, "prompt"],
+        wikilinks: ["[[00-INDEX]]"],
+        content: promptContent,
+        contextualText,
+        contentHash: sha256Hex(contextualText),
+      });
+    }
+
+    if (
+      enrichedInput.plan_detail &&
+      enrichedInput.plan_detail.trim().length > 0
+    ) {
+      const planContent = enrichedInput.plan_detail.trim().slice(0, 4000);
+      const contextualText = `${headerPrefix}\nSection: Implementation Plan & Architecture Approach\n\n${planContent}`;
+      chunks.push({
+        id: deterministicUuid(
+          `${node.meta.project}:${node.meta.session_id}:plan`
+        ),
+        projectId: node.meta.project,
+        sessionId: node.meta.session_id,
+        filePath: node.filePath,
+        title: node.meta.title,
+        heading: "Implementation Plan & Architecture Approach",
+        date: node.meta.date,
+        tags: [...node.meta.tags, "plan"],
+        wikilinks: ["[[00-INDEX]]", "[[decisions]]"],
+        content: planContent,
+        contextualText,
+        contentHash: sha256Hex(contextualText),
+      });
+    }
     let indexed = 0;
     let skippedUnchanged = 0;
     try {
