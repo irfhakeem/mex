@@ -130,7 +130,11 @@ MEX splits context into two specialized tiers to prevent agent context rot while
 | `mx reindex` | `/mx reindex` | Sync manual Obsidian `.md` edits to Qdrant (skips unchanged SHA-256 chunks). |
 | `mx uninstall [options]` | — | Completely clean and remove MEX from system and/or project. |
 | `mx config [path\|show]` | — | Inspect active global/project configuration paths or resolved settings. |
+| `mx <command> --json` | — | Global flag: output structured JSON instead of human-friendly text. |
 ---
+
+All CLI commands output human-friendly terminal cards by default. For CI/CD, scripting, or automated pipelines, pass `--json` to any command (e.g. `mx config show --json` or `mx compact --json`) to receive raw structured JSON.
+
 
 ## 5. Connecting Obsidian Graph View
 
