@@ -175,8 +175,11 @@ export function loadConfig(
 
   return {
     projectId:
-      pickString(env.MEX_PROJECT_ID, projectConfig?.projectId) ||
-      path.basename(cwd),
+      pickString(
+        env.MX_PROJECT_ID,
+        env.MEX_PROJECT_ID,
+        projectConfig?.projectId
+      ) || path.basename(cwd),
     cwd,
     embeddingProvider,
     embeddingMode,

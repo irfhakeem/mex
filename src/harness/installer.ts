@@ -591,8 +591,11 @@ export function uninstallProjectHarnesses(
 
   // 3. .mcp.json and .claude commands
   const mcpJson = path.join(opts.cwd, ".mcp.json");
-  if (unmergeMcpJson(mcpJson, "mex")) {
-    cleanedItems.push(".mcp.json (removed mex server)");
+  let unmergedProjectMcp = false;
+  if (unmergeMcpJson(mcpJson, "mx")) unmergedProjectMcp = true;
+  if (unmergeMcpJson(mcpJson, "mex")) unmergedProjectMcp = true;
+  if (unmergedProjectMcp) {
+    cleanedItems.push(".mcp.json (removed mx/mex server)");
   }
   const claudeCmd = path.join(opts.cwd, ".claude", "commands", "mex.md");
   if (safeRm(claudeCmd)) {

@@ -34,13 +34,13 @@ export async function runCli(
       "  compact [payload]            Tier-2 session end: auto-compact via Git/OMP history, or pass title/JSON",
       "  recall <query> [limit]       Tier-2 recall: semantic search in Qdrant with 1-hop Obsidian links",
       "  reindex                      Scan .vault/sessions/ and re-embed modified chunks via SHA-256 cache",
-      "  uninstall [options]          Clean and remove MEX from system and/or current project repository",
+      "  uninstall [options]          Clean and remove MX from system and/or current project repository",
       "  config [path|show]           Inspect active configuration paths or resolved settings",
       "",
       "OPTIONS",
       "  --harness <targets>          Harnesses to scaffold: omp,pi,claude,antigravity or all (default: all)",
       "  --no-harness                 Initialize .vault/ only without scaffolding harness adapters",
-      "  --global                     Uninstall machine-wide setup only (~/.local/bin/mex, global skill, OMP MCP)",
+      "  --global                     Uninstall machine-wide setup only (~/.local/bin/mx, global skill, OMP MCP)",
       "  --project                    Uninstall current project harness adapters and markers only",
       "  --purge-vault                Also remove .vault/ directory during project uninstall",
       "  --all                        Clean both machine-wide setup and current project (default for uninstall)",
@@ -67,7 +67,7 @@ export async function runCli(
       "  # Or compact with a quick title or JSON payload",
       '  mx compact "JWT Auth & Rate Limiting"',
       "",
-      "  # Clean and remove MEX completely from machine and current project",
+      "  # Clean and remove MX completely from machine and current project",
       "  mx uninstall --all --purge-vault",
       "",
       "  # Inspect configuration paths and active settings",
@@ -80,7 +80,7 @@ export async function runCli(
       "  EMBEDDING_API_KEY            API key for online providers (OpenAI or Gemini)",
       "  QDRANT_URL                   Qdrant REST endpoint (default: http://localhost:6333)",
       "  QDRANT_COLLECTION            Qdrant collection name (default: mex_knowledge)",
-      "  MEX_PROJECT_ID               Project identifier (defaults to directory name)",
+      "  MX_PROJECT_ID                Project identifier (defaults to directory name; legacy: MEX_PROJECT_ID)",
       "",
       "LEARN MORE",
       "  Documentation & Guides: README.md",
@@ -144,7 +144,7 @@ export async function runCli(
   if (cmd === "bootstrap") {
     const res = await engine.bootstrap();
     return [
-      `# MEX Bootstrap (${res.projectId})`,
+      `# MX Bootstrap (${res.projectId})`,
       "",
       res.indexMarkdown,
       res.latestSession ? res.latestSession.rawMarkdown : "",
@@ -215,7 +215,7 @@ export async function runCli(
     }
 
     throw new Error(
-      `Unknown config action: ${sub}. Supported: mex config path | mex config show`
+      `Unknown config action: ${sub}. Supported: mx config path | mx config show`
     );
   }
 
