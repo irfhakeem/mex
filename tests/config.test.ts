@@ -140,4 +140,47 @@ describe("Cascading Configuration Loader", () => {
     expect(cfg.embeddingProvider).toBe("ollama");
     expect(cfg.embeddingMode).toBe("local");
   });
+
+  test("when provider is switched at higher tier without explicit model, defaults apply instead of mismatched lower-tier model", () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "mex-cfg-provider-switch-"));
+    const globalPath = path.join(tmpDir, "global.json");
+    fs.writeFileSync(
+      globalPath,
+      JSON.stringify({
+        embeddingProvider: "ollama",
+        embeddingModel: "nomic-embed-text",
+        embeddingDimensions: 768,
+      }),
+      "utf8"
+    );
+
+    const cfg = loadConfig(
+      { EMBEDDING_PROVIDER: "openai", EMBEDDING_API_KEY: "sk-test" },
+      "/tmp/project",
+      { globalConfigPath: globalPath }
+    );
+    expect(cfg.embeddingProvider).toBe("openai");
+    expect(cfg.embeddingModel).toBe("text-embedding-3-small");
+    expect(cfg.embeddingDimensions).toBe(1536);
+  });
+
+  test("whitespace or empty EMBEDDING_DIMENSIONS in env falls back to project/global dimensions", () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "mex-cfg-dims-fallback-"));
+    const globalPath = path.join(tmpDir, "global.json");
+    fs.writeFileSync(
+      globalPath,
+      JSON.stringify({
+        embeddingProvider: "ollama",
+        embeddingDimensions: 1024,
+      }),
+      "utf8"
+    );
+
+    const cfg = loadConfig(
+      { EMBEDDING_DIMENSIONS: "   " },
+      "/tmp/project",
+      { globalConfigPath: globalPath }
+    );
+    expect(cfg.embeddingDimensions).toBe(1024);
+  });
 });

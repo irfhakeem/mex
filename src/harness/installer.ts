@@ -418,8 +418,10 @@ export function installGlobalMex(
   fs.mkdirSync(path.dirname(globalSkillPath), { recursive: true });
   fs.writeFileSync(globalSkillPath, buildSkillMarkdown(mexRootDir), "utf8");
 
-  // 3. Global config scaffold at ~/.config/mex/config.json
-  const globalConfigTarget = path.join(homeDir, ".config", "mex", "config.json");
+  // 3. Global config scaffold at ~/.config/mex/config.json (or XDG_CONFIG_HOME)
+  const globalConfigTarget = opts.homeDir
+    ? path.join(homeDir, ".config", "mex", "config.json")
+    : getGlobalConfigPath();
   const scaffoldRes = scaffoldGlobalConfig(globalConfigTarget);
 
   // 4. Merge MCP into ~/.omp/agent/mcp.json

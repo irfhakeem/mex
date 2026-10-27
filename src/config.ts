@@ -52,6 +52,24 @@ function pickString(...values: unknown[]): string | undefined {
   return undefined;
 }
 
+function pickNumber(...values: unknown[]): number | undefined {
+  for (const v of values) {
+    if (typeof v === "number" && Number.isFinite(v) && v > 0) {
+      return v;
+    }
+    if (typeof v === "string") {
+      const trimmed = v.trim();
+      if (trimmed.length > 0) {
+        const parsed = Number.parseInt(trimmed, 10);
+        if (Number.isFinite(parsed) && parsed > 0) {
+          return parsed;
+        }
+      }
+    }
+  }
+  return undefined;
+}
+
 export interface LoadConfigOptions {
   globalConfigPath?: string;
   projectConfigPath?: string;
@@ -96,16 +114,33 @@ export function loadConfig(
 
   const defaultDims = embeddingProvider === "openai" ? 1536 : 768;
 
-  const rawDims =
-    env.EMBEDDING_DIMENSIONS ??
-    projectConfig?.embeddingDimensions ??
-    globalConfig?.embeddingDimensions;
-  const parsedDims =
-    typeof rawDims === "number"
-      ? rawDims
-      : typeof rawDims === "string"
-        ? Number.parseInt(rawDims, 10)
-        : defaultDims;
+  const projectModel =
+    !projectConfig?.embeddingProvider ||
+    projectConfig.embeddingProvider === embeddingProvider
+      ? projectConfig?.embeddingModel
+      : undefined;
+
+  const globalModel =
+    !globalConfig?.embeddingProvider ||
+    globalConfig.embeddingProvider === embeddingProvider
+      ? globalConfig?.embeddingModel
+      : undefined;
+
+  const projectDims =
+    !projectConfig?.embeddingProvider ||
+    projectConfig.embeddingProvider === embeddingProvider
+      ? projectConfig?.embeddingDimensions
+      : undefined;
+
+  const globalDims =
+    !globalConfig?.embeddingProvider ||
+    globalConfig.embeddingProvider === embeddingProvider
+      ? globalConfig?.embeddingDimensions
+      : undefined;
+
+  const resolvedDims =
+    pickNumber(env.EMBEDDING_DIMENSIONS, projectDims, globalDims) ??
+    defaultDims;
 
   const rawOllamaUrl =
     pickString(
@@ -135,13 +170,8 @@ export function loadConfig(
         globalConfig?.embeddingApiKey
       ) || "",
     embeddingModel:
-      pickString(
-        env.EMBEDDING_MODEL,
-        projectConfig?.embeddingModel,
-        globalConfig?.embeddingModel
-      ) || defaultModel,
-    embeddingDimensions:
-      Number.isFinite(parsedDims) && parsedDims > 0 ? parsedDims : defaultDims,
+      pickString(env.EMBEDDING_MODEL, projectModel, globalModel) || defaultModel,
+    embeddingDimensions: resolvedDims,
     ollamaBaseUrl: rawOllamaUrl.replace(/\/+$/, ""),
     qdrantUrl: rawQdrantUrl.replace(/\/+$/, ""),
     qdrantCollection:

@@ -202,6 +202,27 @@ describe("Multi-Harness Project Initializer & Global Installer", () => {
     expect(ompMcp.mcpServers.mex.env).toBeUndefined();
   });
 
+  test("installGlobalMex respects XDG_CONFIG_HOME when custom XDG path is set and homeDir is not explicitly overridden", () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "mex-xdg-test-"));
+    const prevXdg = process.env.XDG_CONFIG_HOME;
+    process.env.XDG_CONFIG_HOME = path.join(tmpDir, "custom-config");
+    try {
+      const res = installGlobalMex({
+        mexRootDir: "/opt/mex",
+      });
+      expect(res.globalConfigPath).toBe(
+        path.join(tmpDir, "custom-config", "mex", "config.json")
+      );
+      expect(fs.existsSync(res.globalConfigPath)).toBe(true);
+    } finally {
+      if (prevXdg === undefined) {
+        delete process.env.XDG_CONFIG_HOME;
+      } else {
+        process.env.XDG_CONFIG_HOME = prevXdg;
+      }
+    }
+  });
+
   test("uninstallGlobalMex cleans launcher, global skill, and removes mex from ~/.omp/agent/mcp.json", () => {
     const fakeHome = fs.mkdtempSync(path.join(os.tmpdir(), "mex-uninst-home-"));
     const ompAgentDir = path.join(fakeHome, ".omp", "agent");
