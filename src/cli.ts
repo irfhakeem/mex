@@ -10,7 +10,11 @@ import {
   formatReindexOutput,
   formatUninstallOutput,
 } from "./cli/formatters";
-import { runInitWizard } from "./cli/wizard";
+import {
+  executeInitSteps,
+  promptInteractiveInit,
+  renderInteractiveSummary,
+} from "./ui";
 import { getGlobalConfigPath, getProjectConfigPath, loadConfig } from "./config";
 import {
   installGlobalMex,
@@ -20,7 +24,7 @@ import {
   uninstallProjectHarnesses,
 } from "./harness/installer";
 import { createDefaultEngine } from "./mcp";
-import type { CompactInput } from "./types";
+import type { CompactInput, EmbeddingProvider } from "./types";
 export async function runCli(
   argv: string[],
   engine: MexEngine = createDefaultEngine()
@@ -50,12 +54,15 @@ export async function runCli(
       "  uninstall [options]          Clean and remove MEX from system and/or current project repository",
       "  config [path|show]           Inspect active configuration paths or resolved settings",
       "",
-      "OPTIONS",
       "  --collection <name>          Custom Qdrant collection name (default: mex_<project_id>)",
-      "  -y, --yes                    Bypass interactive wizard (uses directory name as goal)",
+      "  --provider <name>            Embedding provider: ollama (default) | openai | gemini",
+      "  --model <name>               Embedding model name",
+      "  --dims <number>              Embedding vector dimensions (e.g. 768, 1536)",
+      "  --api-key <key>              API key for cloud embedding provider",
       "  --standalone                 Scaffold local .mcp.json and harness adapters into project",
-      "  --harness <targets>          Harnesses for --standalone: omp,pi,claude,antigravity or all (default: all)",
+      "  --harness <targets>          Harnesses for --standalone: omp,pi,claude,antigravity or all",
       "  --no-harness                 Initialize .vault/ only without standalone harness adapters",
+      "  -y, --yes                    Bypass interactive wizard (uses directory name as goal)",
       "  --global                     Uninstall machine-wide setup only (~/.local/bin/mx, global skill, OMP MCP)",
       "  --project                    Uninstall current project rules and vault only",
       "  --purge-vault                Also remove .vault/ directory and Qdrant collection on uninstall",
@@ -141,6 +148,10 @@ export async function runCli(
     let isStandalone = false;
     let isYes = false;
     let customCollection: string | undefined = undefined;
+    let customProvider: string | undefined = undefined;
+    let customModel: string | undefined = undefined;
+    let customDims: number | undefined = undefined;
+    let customApiKey: string | undefined = undefined;
     const goalParts: string[] = [];
 
     for (let i = 0; i < rest.length; i++) {
@@ -161,6 +172,29 @@ export async function runCli(
         i += 1;
       } else if (arg.startsWith("--collection=")) {
         customCollection = arg.slice("--collection=".length);
+      } else if (arg === "--provider" || arg === "-p") {
+        customProvider = rest[i + 1];
+        i += 1;
+      } else if (arg.startsWith("--provider=")) {
+        customProvider = arg.slice("--provider=".length);
+      } else if (arg === "--model" || arg === "-m") {
+        customModel = rest[i + 1];
+        i += 1;
+      } else if (arg.startsWith("--model=")) {
+        customModel = arg.slice("--model=".length);
+      } else if (arg === "--dims" || arg === "--dimensions") {
+        const parsed = Number.parseInt(rest[i + 1] || "", 10);
+        if (Number.isFinite(parsed) && parsed > 0) customDims = parsed;
+        i += 1;
+      } else if (arg.startsWith("--dims=") || arg.startsWith("--dimensions=")) {
+        const raw = arg.split("=")[1];
+        const parsed = Number.parseInt(raw || "", 10);
+        if (Number.isFinite(parsed) && parsed > 0) customDims = parsed;
+      } else if (arg === "--api-key" || arg === "-k") {
+        customApiKey = rest[i + 1];
+        i += 1;
+      } else if (arg.startsWith("--api-key=")) {
+        customApiKey = arg.slice("--api-key=".length);
       } else {
         goalParts.push(arg);
       }
@@ -174,33 +208,111 @@ export async function runCli(
     const isInteractive =
       process.stdin.isTTY &&
       !isYes &&
-      !isJson;
+      !isJson &&
+      !process.env.CI;
 
     if (isInteractive) {
       const globalConfig = loadConfig(process.env, engine.vault.cwd);
-      const answers = await runInitWizard({
+      const answers = await promptInteractiveInit({
         cwd: engine.vault.cwd,
         defaultProjectId: engine.projectId,
-        initialGoal: goal,
+        initialGoal: goalParts.length > 0 ? goal : undefined,
         initialCollection: customCollection,
+        initialProvider:
+          customProvider === "openai" ||
+          customProvider === "gemini" ||
+          customProvider === "ollama"
+            ? customProvider
+            : undefined,
+        initialModel: customModel,
+        initialDimensions: customDims,
+        initialApiKey: customApiKey,
         globalConfig,
       });
-      const res = await engine.init(answers.goal, harnesses, {
-        standalone: isStandalone,
+
+      let initResult:
+        | {
+            vaultPath: string;
+            indexPath: string;
+            harnessesInstalled?: string[];
+            filesWritten?: string[];
+          }
+        | undefined;
+
+      await executeInitSteps([
+        {
+          name: "Created knowledge vault",
+          run: async () => {
+            initResult = await engine.init(answers.goal, harnesses, {
+              standalone: isStandalone,
+              collection: answers.collection,
+              provider: answers.provider,
+              model: answers.model,
+              dimensions: answers.dimensions,
+              apiKey: answers.apiKey,
+            });
+            return ".vault/";
+          },
+        },
+        {
+          name: "Configured Qdrant collection",
+          run: async () => {
+            return `${answers.collection} (${answers.dimensions} dims)`;
+          },
+        },
+        {
+          name: "Installed harness rules",
+          run: async () => {
+            return "AGENTS.md, CLAUDE.md";
+          },
+        },
+      ], true);
+
+      renderInteractiveSummary({
+        projectId: engine.projectId,
+        vaultPath: initResult?.vaultPath || ".vault",
         collection: answers.collection,
+        dimensions: answers.dimensions,
         provider: answers.provider,
         model: answers.model,
-        dimensions: answers.dimensions,
-        apiKey: answers.apiKey,
+        harnesses: initResult?.harnessesInstalled || [],
       });
-      return isJson
-        ? JSON.stringify(res, null, 2)
-        : formatInitOutput(res, engine.projectId);
+      return "";
     }
+
+    const globalConfig = loadConfig(process.env, engine.vault.cwd);
+    const rawP = (
+      customProvider ||
+      globalConfig.embeddingProvider ||
+      "ollama"
+    ).toLowerCase();
+    const resolvedProvider: EmbeddingProvider =
+      rawP === "openai" ? "openai" : rawP === "gemini" ? "gemini" : "ollama";
+    const resolvedApiKey =
+      customApiKey || process.env.EMBEDDING_API_KEY || globalConfig.embeddingApiKey;
+
+    // If non-interactive and online provider requires API key, fail with helpful message
+    if (resolvedProvider !== "ollama" && !resolvedApiKey?.trim()) {
+      throw new Error(
+        `Missing required API key for provider "${resolvedProvider}". Pass --api-key <key>, set EMBEDDING_API_KEY in environment, or run mx init interactively in a TTY.`
+      );
+    }
+
+    const defaultDims = resolvedProvider === "openai" ? 1536 : 768;
+    const defaultModel =
+      resolvedProvider === "openai"
+        ? "text-embedding-3-small"
+        : resolvedProvider === "gemini"
+          ? "text-embedding-004"
+          : "nomic-embed-text";
 
     const res = await engine.init(goal, harnesses, {
       standalone: isStandalone,
       collection: customCollection,
+      provider: resolvedProvider,
+      model: customModel || defaultModel,
+      dimensions: customDims || defaultDims,
+      apiKey: resolvedApiKey,
     });
     return isJson
       ? JSON.stringify(res, null, 2)

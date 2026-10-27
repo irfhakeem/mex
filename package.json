@@ -15,5 +15,9 @@
     "mcp": "bun run src/mcp.ts",
     "install:global": "bun run src/cli.ts install",
     "uninstall": "bun run src/cli.ts uninstall"
+  },
+  "dependencies": {
+    "@clack/prompts": "^1.8.1",
+    "picocolors": "^1.1.1"
   }
 }
