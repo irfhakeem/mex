@@ -56,4 +56,30 @@ describe("VaultManager", () => {
     expect(boot.latestSession?.meta.session_id).toBe("2026-10-26-s02");
     expect(boot.indexMarkdown).toContain("[[2026-10-26-s02-refresh-token]]");
   });
+
+  test("writeCompactedSession formats a concise ## Intent section while keeping vault node lean", async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "mx-lean-vault-"));
+    const vm = new VaultManager(tmpDir, "lean-proj");
+    await vm.initVault("Lean Vault Test");
+
+    const longPrompt =
+      "We need to implement sliding window rate limiting for the API gateway because traffic spiked 400% yesterday during the product launch. The previous in-memory counter was overflowing and dropping valid customer payment requests. Also ensure Redis 7 cluster is supported.";
+
+    const node = await vm.writeCompactedSession({
+      title: "Gateway Rate Limiting",
+      slug: "rate-limiting",
+      summary: "Integrated sliding window token bucket into gateway router.",
+      decisions: ["Use Redis 7 cluster"],
+      open_tasks: [],
+      tags: ["gateway", "ratelimit"],
+      files_touched: ["src/gateway.ts"],
+      user_prompt: longPrompt,
+    });
+
+    // Verify Intent section is present
+    expect(node.body).toContain("## Intent");
+    // Verify it is concise (first sentence or concise summary, not bloated)
+    expect(node.body).toContain("We need to implement sliding window rate limiting");
+    expect(node.body.split("\n").length).toBeLessThan(50); // Under 50 lines
+  });
 });

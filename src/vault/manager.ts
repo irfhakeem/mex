@@ -266,12 +266,23 @@ export class VaultManager {
       input.open_tasks.length > 0
         ? input.open_tasks.map((t) => `- [ ] ${t}`)
         : ["- [x] All session tasks completed."];
+    const intentLines: string[] = [];
+    if (input.user_prompt && input.user_prompt.trim().length > 0) {
+      const trimmedPrompt = input.user_prompt.trim();
+      const firstSentence = trimmedPrompt.split(/[.!?]\s+/)[0].trim();
+      const conciseIntent =
+        firstSentence.length > 200
+          ? `${firstSentence.slice(0, 197)}...`
+          : firstSentence;
+      intentLines.push("## Intent", conciseIntent, "");
+    }
 
     const body = [
       `# Session ${seqNum}: ${input.title}`,
       "",
       linkParts.join(" | "),
       "",
+      ...intentLines,
       "## Summary",
       input.summary.trim(),
       "",
