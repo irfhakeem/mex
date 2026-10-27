@@ -43,17 +43,17 @@ describe("loadConfig", () => {
 });
 
 describe("Cascading Configuration Loader", () => {
-  test("getGlobalConfigPath respects XDG_CONFIG_HOME or defaults to ~/.config/mx/config.json", () => {
+  test("getGlobalConfigPath respects XDG_CONFIG_HOME or defaults to ~/.config/mex/config.json", () => {
     const customXdg = "/tmp/custom-config-home";
     expect(getGlobalConfigPath({ XDG_CONFIG_HOME: customXdg })).toBe(
-      path.join(customXdg, "mx", "config.json")
+      path.join(customXdg, "mex", "config.json")
     );
     const defaultPath = getGlobalConfigPath({}, "/tmp/clean-home");
-    expect(defaultPath).toBe(path.join("/tmp/clean-home", ".config", "mx", "config.json"));
+    expect(defaultPath).toBe(path.join("/tmp/clean-home", ".config", "mex", "config.json"));
   });
 
-  test("getGlobalConfigPath prefers ~/.config/mx/config.json over legacy mex path", () => {
-    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "mx-cfg-global-"));
+  test("getGlobalConfigPath prefers ~/.config/mex/config.json over mx path", () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "mex-cfg-global-"));
     const mxPath = path.join(tmpDir, "mx", "config.json");
     const mexPath = path.join(tmpDir, "mex", "config.json");
     fs.mkdirSync(path.dirname(mxPath), { recursive: true });
@@ -61,41 +61,41 @@ describe("Cascading Configuration Loader", () => {
     fs.writeFileSync(mxPath, JSON.stringify({ embeddingProvider: "openai" }));
     fs.writeFileSync(mexPath, JSON.stringify({ embeddingProvider: "ollama" }));
 
-    expect(getGlobalConfigPath({ XDG_CONFIG_HOME: tmpDir })).toBe(mxPath);
-  });
-
-  test("getGlobalConfigPath falls back to legacy mex path when mx config is absent", () => {
-    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "mx-cfg-fallback-"));
-    const mexPath = path.join(tmpDir, "mex", "config.json");
-    fs.mkdirSync(path.dirname(mexPath), { recursive: true });
-    fs.writeFileSync(mexPath, JSON.stringify({ embeddingProvider: "ollama" }));
-
     expect(getGlobalConfigPath({ XDG_CONFIG_HOME: tmpDir })).toBe(mexPath);
   });
 
-  test("getProjectConfigPath points to <cwd>/.vault/mx.json by default", () => {
+  test("getGlobalConfigPath falls back to mx path when mex config is absent", () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "mx-cfg-fallback-"));
+    const mxPath = path.join(tmpDir, "mx", "config.json");
+    fs.mkdirSync(path.dirname(mxPath), { recursive: true });
+    fs.writeFileSync(mxPath, JSON.stringify({ embeddingProvider: "ollama" }));
+
+    expect(getGlobalConfigPath({ XDG_CONFIG_HOME: tmpDir })).toBe(mxPath);
+  });
+
+  test("getProjectConfigPath points to <cwd>/.vault/mex.json by default", () => {
     expect(getProjectConfigPath("/workspace/my-app")).toBe(
-      path.join("/workspace/my-app", ".vault", "mx.json")
+      path.join("/workspace/my-app", ".vault", "mex.json")
     );
   });
 
-  test("getProjectConfigPath prefers .vault/mx.json over .vault/mex.json", () => {
-    const tmpProject = fs.mkdtempSync(path.join(os.tmpdir(), "mx-proj-"));
+  test("getProjectConfigPath prefers .vault/mex.json over .vault/mx.json", () => {
+    const tmpProject = fs.mkdtempSync(path.join(os.tmpdir(), "mex-proj-"));
     const vaultDir = path.join(tmpProject, ".vault");
     fs.mkdirSync(vaultDir, { recursive: true });
     fs.writeFileSync(path.join(vaultDir, "mx.json"), "{}");
     fs.writeFileSync(path.join(vaultDir, "mex.json"), "{}");
 
-    expect(getProjectConfigPath(tmpProject)).toBe(path.join(vaultDir, "mx.json"));
+    expect(getProjectConfigPath(tmpProject)).toBe(path.join(vaultDir, "mex.json"));
   });
 
-  test("getProjectConfigPath falls back to .vault/mex.json when mx.json is absent", () => {
-    const tmpProject = fs.mkdtempSync(path.join(os.tmpdir(), "mex-fallback-proj-"));
+  test("getProjectConfigPath falls back to .vault/mx.json when mex.json is absent", () => {
+    const tmpProject = fs.mkdtempSync(path.join(os.tmpdir(), "mx-fallback-proj-"));
     const vaultDir = path.join(tmpProject, ".vault");
     fs.mkdirSync(vaultDir, { recursive: true });
-    fs.writeFileSync(path.join(vaultDir, "mex.json"), "{}");
+    fs.writeFileSync(path.join(vaultDir, "mx.json"), "{}");
 
-    expect(getProjectConfigPath(tmpProject)).toBe(path.join(vaultDir, "mex.json"));
+    expect(getProjectConfigPath(tmpProject)).toBe(path.join(vaultDir, "mx.json"));
   });
 
   test("loads settings from global config file when env is empty", () => {

@@ -17,12 +17,12 @@ export async function runCli(
   const [cmd, ...rest] = argv;
 
   if (cmd === "-v" || cmd === "--version" || cmd === "version") {
-    return "mx v1.0.0 — Local GraphRAG Memory & Context Engine";
+    return "mex v1.0.0 — Local GraphRAG Memory & Context Engine";
   }
 
   if (!cmd || cmd === "help" || cmd === "--help" || cmd === "-h") {
     return [
-      "mx — Local GraphRAG Memory & Context Engine for AI Coding Agents",
+      "mex — Local GraphRAG Memory & Context Engine for AI Coding Agents",
       "",
       "USAGE",
       "  mx <command> [arguments] [options]",
@@ -34,7 +34,7 @@ export async function runCli(
       "  compact [payload]            Tier-2 session end: auto-compact via Git/OMP history, or pass title/JSON",
       "  recall <query> [limit]       Tier-2 recall: semantic search in Qdrant with 1-hop Obsidian links",
       "  reindex                      Scan .vault/sessions/ and re-embed modified chunks via SHA-256 cache",
-      "  uninstall [options]          Clean and remove MX from system and/or current project repository",
+      "  uninstall [options]          Clean and remove MEX from system and/or current project repository",
       "  config [path|show]           Inspect active configuration paths or resolved settings",
       "",
       "OPTIONS",
@@ -67,7 +67,7 @@ export async function runCli(
       "  # Or compact with a quick title or JSON payload",
       '  mx compact "JWT Auth & Rate Limiting"',
       "",
-      "  # Clean and remove MX completely from machine and current project",
+      "  # Clean and remove MEX completely from machine and current project",
       "  mx uninstall --all --purge-vault",
       "",
       "  # Inspect configuration paths and active settings",
@@ -80,7 +80,7 @@ export async function runCli(
       "  EMBEDDING_API_KEY            API key for online providers (OpenAI or Gemini)",
       "  QDRANT_URL                   Qdrant REST endpoint (default: http://localhost:6333)",
       "  QDRANT_COLLECTION            Qdrant collection name (default: mex_knowledge)",
-      "  MX_PROJECT_ID                Project identifier (defaults to directory name; legacy: MEX_PROJECT_ID)",
+      "  MEX_PROJECT_ID               Project identifier (defaults to directory name)",
       "",
       "LEARN MORE",
       "  Documentation & Guides: README.md",
@@ -144,7 +144,7 @@ export async function runCli(
   if (cmd === "bootstrap") {
     const res = await engine.bootstrap();
     return [
-      `# MX Bootstrap (${res.projectId})`,
+      `# MEX Bootstrap (${res.projectId})`,
       "",
       res.indexMarkdown,
       res.latestSession ? res.latestSession.rawMarkdown : "",

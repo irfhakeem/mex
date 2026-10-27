@@ -15,10 +15,10 @@ From the repository root, run:
 ```
 This one-time setup automatically installs all skills, harness adapters, and tools:
 1. Installs the **`mx`** CLI binary at `~/.local/bin/mx` (named `mx` to avoid collisions with TeX Live's `/Library/TeX/texbin/mex`).
-2. Installs the global `/mx` skill at `~/.agents/skills/mx/SKILL.md` (with auto-compaction guidelines).
-3. Installs global OMP and Pi harness extensions at `~/.omp/extensions/mx` and `~/.pi/extensions/mx`.
-4. Registers the `mx` MCP server inside `~/.omp/agent/mcp.json`.
-5. Scaffolds global user configuration template at `~/.config/mx/config.json`.
+2. Installs the global `/mx` skill at `~/.agents/skills/mex/SKILL.md` (with auto-compaction guidelines).
+3. Installs global OMP and Pi harness extensions at `~/.omp/extensions/mex` and `~/.pi/extensions/mex`.
+4. Registers the `mex` MCP server inside `~/.omp/agent/mcp.json`.
+5. Scaffolds global user configuration template at `~/.config/mex/config.json`.
 
 ### Step 2: Per-Project Initialization (1 Command in Any Repo)
 Inside any target project repository (or by typing `/mx init` inside your agent), run:
@@ -41,12 +41,12 @@ mx init "Build payment gateway" --harness omp,pi,claude,antigravity
 
 MEX uses a 4-tier cascading configuration hierarchy:
 1. **Environment Variables** (`process.env`) [Highest precedence]
-2. **Project-Level Config** (`<project>/.vault/mx.json` with fallback to `.vault/mex.json`)
-3. **Global User Config** (`~/.config/mx/config.json` with fallback to `~/.config/mex/config.json`)
+2. **Project-Level Config** (`<project>/.vault/mex.json` with fallback to `.vault/mx.json`)
+3. **Global User Config** (`~/.config/mex/config.json` with fallback to `~/.config/mx/config.json`)
 4. **Built-in Defaults** (`ollama`, localhost URLs) [Lowest precedence]
 
-### 2.1. Global Configuration (`~/.config/mx/config.json`)
-When you run `mx install`, MEX scaffolds a global configuration template at `~/.config/mx/config.json`. Any new project inherits these settings automatically without manual configuration.
+### 2.1. Global Configuration (`~/.config/mex/config.json`)
+When you run `mx install`, MEX scaffolds a global configuration template at `~/.config/mex/config.json`. Any new project inherits these settings automatically without manual configuration.
 ```json
 {
   "$schema": "https://raw.githubusercontent.com/irfhakeem/mex/main/mex.schema.json",
@@ -60,7 +60,7 @@ When you run `mx install`, MEX scaffolds a global configuration template at `~/.
 }
 ```
 
-To override settings for a specific repository, create `.vault/mx.json` in that repository.
+To override settings for a specific repository, create `.vault/mex.json` in that repository.
 
 ### 2.2. Start Local Qdrant
 ```bash
@@ -68,7 +68,7 @@ docker compose up -d
 ```
 
 ### 2.3. Embedding Provider Modes
-Configure your provider in `~/.config/mx/config.json`, `.vault/mx.json`, or environment variables:
+Configure your provider in `~/.config/mex/config.json`, `.vault/mex.json`, or environment variables:
 
 #### Option A: Local Mode (Ollama — 100% Offline & Free)
 ```env

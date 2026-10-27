@@ -215,7 +215,7 @@ describe("Multi-Harness Project Initializer & Global Installer", () => {
         mexRootDir: "/opt/mex",
       });
       expect(res.globalConfigPath).toBe(
-        path.join(tmpDir, "custom-config", "mx", "config.json")
+        path.join(tmpDir, "custom-config", "mex", "config.json")
       );
       expect(fs.existsSync(res.globalConfigPath)).toBe(true);
     } finally {
@@ -243,13 +243,13 @@ describe("Multi-Harness Project Initializer & Global Installer", () => {
     expect(fs.existsSync(res.binPath)).toBe(true);
     expect(fs.existsSync(path.join(binDir, "mex"))).toBe(false);
 
-    // Global skill installed under mx
-    expect(res.globalSkillPath).toContain(path.join("skills", "mx", "SKILL.md"));
+    // Global skill installed under mex
+    expect(res.globalSkillPath).toContain(path.join("skills", "mex", "SKILL.md"));
     expect(fs.existsSync(res.globalSkillPath)).toBe(true);
 
     // Global OMP and Pi extensions installed
-    const ompExt = path.join(fakeHome, ".omp", "extensions", "mx", "index.ts");
-    const piExt = path.join(fakeHome, ".pi", "extensions", "mx", "index.ts");
+    const ompExt = path.join(fakeHome, ".omp", "extensions", "mex", "index.ts");
+    const piExt = path.join(fakeHome, ".pi", "extensions", "mex", "index.ts");
     expect(fs.existsSync(ompExt)).toBe(true);
     expect(fs.existsSync(piExt)).toBe(true);
   });

@@ -81,11 +81,11 @@ function buildMarkedRulesBlock(projectId: string, mexRootDir: string): string {
 export function buildSkillMarkdown(mexRootDir: string): string {
   return [
     "---",
-    "name: mx",
+    "name: mex",
     'description: "Use for /mx init, /mx compact, /mx recall, /mx bootstrap, /mx config, or managing Obsidian .vault + Qdrant long-term project memory."',
     "---",
     "",
-    "# MX — Memory & Context Engine Skill",
+    "# MEX — Memory & Context Engine Skill",
     "",
     "## Commands",
     `- \`/mx init [goal]\`: Run \`bun run ${mexRootDir}/src/cli.ts init "<goal>"\` to initialize \`.vault/\` and harness adapters (\`omp\`, \`pi\`, \`claude\`, \`antigravity\`). (Alias: \`/mex init\`)`,
@@ -440,36 +440,34 @@ export function installGlobalMex(
   fs.chmodSync(binPath, 0o755);
   safeRm(path.join(binDir, "mex"));
 
-  // 2. Global skill at ~/.agents/skills/mx/SKILL.md
+  // 2. Global skill at ~/.agents/skills/mex/SKILL.md
   const globalSkillPath = path.join(
     homeDir,
     ".agents",
     "skills",
-    "mx",
+    "mex",
     "SKILL.md"
   );
   fs.mkdirSync(path.dirname(globalSkillPath), { recursive: true });
   fs.writeFileSync(globalSkillPath, buildSkillMarkdown(mexRootDir), "utf8");
-  safeRm(path.join(homeDir, ".agents", "skills", "mex"));
 
   // 3. Global harness extensions for OMP and Pi
   const extCode = buildOmpPiExtensionCode(mexRootDir);
-  const ompExtDir = path.join(homeDir, ".omp", "extensions", "mx");
+  const ompExtDir = path.join(homeDir, ".omp", "extensions", "mex");
   fs.mkdirSync(ompExtDir, { recursive: true });
   fs.writeFileSync(path.join(ompExtDir, "index.ts"), extCode, "utf8");
   mergeJsonSettingsExtensions(
     path.join(homeDir, ".omp", "settings.json"),
-    "./extensions/mx"
+    "./extensions/mex"
   );
 
-  const piExtDir = path.join(homeDir, ".pi", "extensions", "mx");
+  const piExtDir = path.join(homeDir, ".pi", "extensions", "mex");
   fs.mkdirSync(piExtDir, { recursive: true });
   fs.writeFileSync(path.join(piExtDir, "index.ts"), extCode, "utf8");
   mergeJsonSettingsExtensions(
     path.join(homeDir, ".pi", "settings.json"),
-    "./extensions/mx"
+    "./extensions/mex"
   );
-
   // 4. Global config scaffold at ~/.config/mx/config.json (or XDG_CONFIG_HOME)
   const globalConfigTarget = getGlobalConfigPath(process.env, homeDir);
   const scaffoldRes = scaffoldGlobalConfig(globalConfigTarget);

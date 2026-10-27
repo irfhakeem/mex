@@ -18,7 +18,7 @@ describe("CLI Config Commands", () => {
     expect(parsed.globalConfig.path).toContain("config.json");
     expect(typeof parsed.globalConfig.exists).toBe("boolean");
     expect(parsed.projectConfig).toBeDefined();
-    expect(parsed.projectConfig.path).toBe(path.join(tmpProject, ".vault", "mx.json"));
+    expect(parsed.projectConfig.path).toBe(path.join(tmpProject, ".vault", "mex.json"));
   });
 
   test("mex config show outputs resolved configuration", async () => {

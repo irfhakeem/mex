@@ -14,27 +14,27 @@ export function getGlobalConfigPath(
 ): string {
   const configHome =
     env.XDG_CONFIG_HOME?.trim() || path.join(homeDir, ".config");
-  const mxPath = path.join(configHome, "mx", "config.json");
   const mexPath = path.join(configHome, "mex", "config.json");
-  if (fs.existsSync(mxPath)) {
-    return mxPath;
-  }
+  const mxPath = path.join(configHome, "mx", "config.json");
   if (fs.existsSync(mexPath)) {
     return mexPath;
   }
-  return mxPath;
+  if (fs.existsSync(mxPath)) {
+    return mxPath;
+  }
+  return mexPath;
 }
 
 export function getProjectConfigPath(cwd: string = process.cwd()): string {
-  const mxPath = path.join(cwd, ".vault", "mx.json");
   const mexPath = path.join(cwd, ".vault", "mex.json");
-  if (fs.existsSync(mxPath)) {
-    return mxPath;
-  }
+  const mxPath = path.join(cwd, ".vault", "mx.json");
   if (fs.existsSync(mexPath)) {
     return mexPath;
   }
-  return mxPath;
+  if (fs.existsSync(mxPath)) {
+    return mxPath;
+  }
+  return mexPath;
 }
 
 export function readConfigFile(
