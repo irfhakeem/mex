@@ -37,15 +37,39 @@ mex init "Build payment gateway" --harness omp,pi,claude,antigravity
 
 ---
 
-## 2. Qdrant & Dual-Mode Embedding Configuration
+## 2. Configuration & Embedding Modes
 
-### 2.1. Start Local Qdrant
+MEX uses a 4-tier cascading configuration hierarchy:
+1. **Environment Variables** (`process.env`) [Highest precedence]
+2. **Project-Level Config** (`<project>/.vault/mex.json`)
+3. **Global User Config** (`~/.config/mex/config.json` or `$XDG_CONFIG_HOME/mex/config.json`)
+4. **Built-in Defaults** (`ollama`, localhost URLs) [Lowest precedence]
+
+### 2.1. Global Configuration (`~/.config/mex/config.json`)
+When you run `mex install`, MEX scaffolds a global configuration template at `~/.config/mex/config.json`. Any new project inherits these settings automatically without manual configuration.
+
+```json
+{
+  "$schema": "https://raw.githubusercontent.com/irfhakeem/mex/main/mex.schema.json",
+  "embeddingProvider": "ollama",
+  "embeddingApiKey": "",
+  "embeddingModel": "nomic-embed-text",
+  "embeddingDimensions": 768,
+  "ollamaBaseUrl": "http://localhost:11434",
+  "qdrantUrl": "http://localhost:6333",
+  "qdrantCollection": "mex_knowledge"
+}
+```
+
+To override settings for a specific repository, create `.vault/mex.json` in that repository.
+
+### 2.2. Start Local Qdrant
 ```bash
 docker compose up -d
 ```
 
-### 2.2. Configure Embedding Mode (`.env`)
-Copy `.env.example` to `.env` and choose **Local (Ollama)** or **Online (OpenAI / Gemini)**:
+### 2.3. Embedding Provider Modes
+Configure your provider in `~/.config/mex/config.json`, `.vault/mex.json`, or environment variables:
 
 #### Option A: Local Mode (Ollama — 100% Offline & Free)
 ```env
@@ -90,6 +114,7 @@ QDRANT_COLLECTION=mex_knowledge
 | `mex recall "<query>" [limit]` | `/mex recall <query>` | Tier-2 Semantic Search in Qdrant + 1-hop `[[wikilinks]]` summaries. |
 | `mex reindex` | `/mex reindex` | Sync manual Obsidian `.md` edits to Qdrant (skips unchanged SHA-256 chunks). |
 | `mex uninstall [options]` | — | Completely clean and remove MEX from system and/or project. |
+| `mex config [path\|show]` | — | Inspect active global/project configuration paths or resolved settings. |
 ---
 
 ## 4. Connecting Obsidian Graph View
