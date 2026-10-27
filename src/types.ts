@@ -17,6 +17,18 @@ export interface MexConfig {
   qdrantApiKey?: string;
 }
 
+export interface MexConfigFile {
+  projectId?: string;
+  embeddingProvider?: EmbeddingProvider;
+  embeddingApiKey?: string;
+  embeddingModel?: string;
+  embeddingDimensions?: number;
+  ollamaBaseUrl?: string;
+  qdrantUrl?: string;
+  qdrantCollection?: string;
+  qdrantApiKey?: string;
+}
+
 export interface SessionFrontmatter {
   project: string;
   session_id: string;

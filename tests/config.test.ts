@@ -1,6 +1,13 @@
 import { describe, expect, test } from "bun:test";
-import { loadConfig } from "../src/config";
-
+import * as fs from "node:fs";
+import * as os from "node:os";
+import * as path from "node:path";
+import {
+  getGlobalConfigPath,
+  getProjectConfigPath,
+  loadConfig,
+  readConfigFile,
+} from "../src/config";
 describe("loadConfig", () => {
   test("defaults to local ollama provider when EMBEDDING_PROVIDER is omitted or ollama", () => {
     const cfg = loadConfig({}, "/Users/dev/tiny-route");
@@ -32,5 +39,105 @@ describe("loadConfig", () => {
     expect(gem.embeddingMode).toBe("online");
     expect(gem.embeddingModel).toBe("text-embedding-004");
     expect(gem.embeddingDimensions).toBe(768);
+  });
+});
+
+describe("Cascading Configuration Loader", () => {
+  test("getGlobalConfigPath respects XDG_CONFIG_HOME or defaults to ~/.config/mex/config.json", () => {
+    const customXdg = "/tmp/custom-config-home";
+    expect(getGlobalConfigPath({ XDG_CONFIG_HOME: customXdg })).toBe(
+      path.join(customXdg, "mex", "config.json")
+    );
+    const defaultPath = getGlobalConfigPath({});
+    expect(defaultPath).toBe(path.join(os.homedir(), ".config", "mex", "config.json"));
+  });
+
+  test("getProjectConfigPath points to <cwd>/.vault/mex.json", () => {
+    expect(getProjectConfigPath("/workspace/my-app")).toBe(
+      path.join("/workspace/my-app", ".vault", "mex.json")
+    );
+  });
+
+  test("loads settings from global config file when env is empty", () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "mex-cfg-global-"));
+    const globalPath = path.join(tmpDir, "config.json");
+    fs.writeFileSync(
+      globalPath,
+      JSON.stringify({
+        embeddingProvider: "gemini",
+        embeddingApiKey: "global-gemini-key",
+        embeddingModel: "text-embedding-004",
+      }),
+      "utf8"
+    );
+
+    const cfg = loadConfig({}, "/tmp/project", { globalConfigPath: globalPath });
+    expect(cfg.embeddingProvider).toBe("gemini");
+    expect(cfg.embeddingMode).toBe("online");
+    expect(cfg.embeddingApiKey).toBe("global-gemini-key");
+    expect(cfg.embeddingModel).toBe("text-embedding-004");
+  });
+
+  test("project config (.vault/mex.json) overrides global config", () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "mex-cfg-hier-"));
+    const globalPath = path.join(tmpDir, "global.json");
+    const projectPath = path.join(tmpDir, "project.json");
+
+    fs.writeFileSync(
+      globalPath,
+      JSON.stringify({
+        embeddingProvider: "ollama",
+        qdrantCollection: "global_collection",
+      }),
+      "utf8"
+    );
+
+    fs.writeFileSync(
+      projectPath,
+      JSON.stringify({
+        embeddingProvider: "openai",
+        embeddingApiKey: "sk-proj-key",
+        qdrantCollection: "project_collection",
+      }),
+      "utf8"
+    );
+
+    const cfg = loadConfig({}, "/tmp/project", {
+      globalConfigPath: globalPath,
+      projectConfigPath: projectPath,
+    });
+    expect(cfg.embeddingProvider).toBe("openai");
+    expect(cfg.embeddingApiKey).toBe("sk-proj-key");
+    expect(cfg.qdrantCollection).toBe("project_collection");
+  });
+
+  test("environment variables take highest precedence over project and global config", () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "mex-cfg-env-"));
+    const globalPath = path.join(tmpDir, "global.json");
+    const projectPath = path.join(tmpDir, "project.json");
+
+    fs.writeFileSync(globalPath, JSON.stringify({ embeddingProvider: "ollama" }), "utf8");
+    fs.writeFileSync(projectPath, JSON.stringify({ embeddingProvider: "gemini" }), "utf8");
+
+    const cfg = loadConfig(
+      { EMBEDDING_PROVIDER: "openai", EMBEDDING_API_KEY: "sk-env-key" },
+      "/tmp/project",
+      { globalConfigPath: globalPath, projectConfigPath: projectPath }
+    );
+    expect(cfg.embeddingProvider).toBe("openai");
+    expect(cfg.embeddingApiKey).toBe("sk-env-key");
+  });
+
+  test("corrupted JSON in config file fails soft and falls back safely to defaults", () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "mex-cfg-corrupt-"));
+    const corruptPath = path.join(tmpDir, "corrupted.json");
+    fs.writeFileSync(corruptPath, "{ invalid json content ...", "utf8");
+
+    const parsed = readConfigFile(corruptPath);
+    expect(parsed).toBeNull();
+
+    const cfg = loadConfig({}, "/tmp/project", { globalConfigPath: corruptPath });
+    expect(cfg.embeddingProvider).toBe("ollama");
+    expect(cfg.embeddingMode).toBe("local");
   });
 });
