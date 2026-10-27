@@ -9,8 +9,8 @@ import {
   formatReindexOutput,
   formatUninstallOutput,
 } from "./cli/formatters";
+import { runInitWizard } from "./cli/wizard";
 import { getGlobalConfigPath, getProjectConfigPath, loadConfig } from "./config";
-import { MexEngine } from "./core/engine";
 import {
   installGlobalMex,
   parseHarnessTargets,
@@ -56,6 +56,9 @@ export async function runCli(
       "  --project                    Uninstall current project harness adapters and markers only",
       "  --purge-vault                Also remove .vault/ directory during project uninstall",
       "  --all                        Clean both machine-wide setup and current project (default for uninstall)",
+      "  --collection <name>          Custom Qdrant collection name (default: mex_<project_id>)",
+      "  --standalone                 Scaffold local .mcp.json and harness adapters into project",
+      "  -y, --yes                    Bypass interactive wizard and accept defaults",
       "  --json                       Output structured JSON instead of formatted text",
       "  -h, --help                   Display this help message",
       "  -v, --version                Display version information",
@@ -133,6 +136,7 @@ export async function runCli(
   if (cmd === "init") {
     let harnessRaw: string | undefined = "all";
     let isStandalone = false;
+    let isYes = false;
     let customCollection: string | undefined = undefined;
     const goalParts: string[] = [];
 
@@ -147,6 +151,8 @@ export async function runCli(
         harnessRaw = "none";
       } else if (arg === "--standalone") {
         isStandalone = true;
+      } else if (arg === "-y" || arg === "--yes") {
+        isYes = true;
       } else if (arg === "--collection" || arg === "-c") {
         customCollection = rest[i + 1];
         i += 1;
@@ -155,6 +161,30 @@ export async function runCli(
       } else {
         goalParts.push(arg);
       }
+    }
+
+    const isInteractive =
+      process.stdin.isTTY &&
+      !isYes &&
+      !isJson &&
+      goalParts.length === 0 &&
+      !customCollection;
+
+    if (isInteractive) {
+      const globalConfig = loadConfig(process.env, engine.vault.cwd);
+      const answers = await runInitWizard({
+        cwd: engine.vault.cwd,
+        defaultProjectId: engine.projectId,
+        globalConfig,
+      });
+      const res = await engine.init(answers.goal, harnesses, {
+        standalone: isStandalone,
+        collection: answers.collection,
+        provider: answers.provider,
+      });
+      return isJson
+        ? JSON.stringify(res, null, 2)
+        : formatInitOutput(res, engine.projectId);
     }
 
     const goal = goalParts.join(" ").trim() || undefined;
