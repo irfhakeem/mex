@@ -20,21 +20,30 @@ This one-time setup automatically installs all skills, harness adapters, and too
 4. Registers the `mex` MCP server inside `~/.omp/agent/mcp.json`.
 5. Scaffolds global user configuration template at `~/.config/mex/config.json`.
 
-### Step 2: Per-Project Initialization (1 Command in Any Repo)
-Inside any target project repository (or by typing `/mx init` inside your agent), run:
+### Step 2: Per-Project Initialization (Zero Clutter)
+Inside any target project repository, run:
 ```bash
-mx init "Build high-throughput payment gateway"
-# or choose specific harnesses:
-mx init "Build payment gateway" --harness omp,pi,claude,antigravity
+mx init
 ```
-`mx init` initializes `.vault/` (`00-INDEX.md`, `decisions.md`, `sessions/`) and safely scaffolds/merges harness adapters without overwriting existing project configs:
+In an interactive terminal, `mx init` launches a Next.js-style wizard that prompts for project goal, dedicated Qdrant collection name (defaulting to `mex_<project_id>`), embedding provider, and model with live global config hints.
 
-| Harness Target | Generated / Merged Files | Capabilities Added |
-| --- | --- | --- |
-| **`omp` (Oh My Pi)** | `.omp/settings.json` + `.omp/extensions/mex/index.ts` | Auto-injects `.vault/00-INDEX.md` + latest session into `systemPrompt`, displays `● 🧠 mex: sXX` badge, registers `/mx` and `/mex` slash commands, and hooks `session_compact` for auto-compaction. |
-| **`pi` (Pi Harness)** | `.pi/settings.json` + `.pi/extensions/mex/index.ts` | Same auto-bootstrap hook, status bar indicator, `/mx` command, and auto-compaction. |
-| **`claude` (Claude Code)** | `.mcp.json` + `.claude/commands/mex.md` + `CLAUDE.md` | Mounts MCP `stdio` server, adds `/mx` slash command, merges `<!-- MEX:START -->` protocol block. |
-| **`antigravity` & Universal** | `.agents/skills/mex/SKILL.md` + `.agents/rules/mex.md` + `AGENTS.md` | Adds `/mx` skill and workspace memory rules (also read by Cursor, Codex, Gemini CLI, Zed). |
+To initialize silently with defaults (e.g. in CI or automated scripts), pass `-y` or a goal:
+```bash
+mx init "Build high-throughput payment gateway" -y
+# or specify a dedicated Qdrant collection directly:
+mx init "Build payment gateway" --collection custom_gateway
+```
+
+`mx init` produces **zero repository clutter**:
+- Creates `.vault/` (`00-INDEX.md`, `decisions.md`, `sessions/`) — your project memory graph.
+- Injects the protocol rules block (`<!-- MEX:START -->`) into `AGENTS.md` and `CLAUDE.md`.
+- Updates `.gitignore` to ignore local vault caches.
+- Saves the project's dedicated collection to `.vault/mex.json`.
+
+All AI coding agents (OMP, Pi, Claude Code, Cursor, Antigravity) automatically share the machine's global `mex` skill, MCP server, and extensions. If you need local `.mcp.json` and local harness adapters committed into a repository for team portability, add `--standalone`:
+```bash
+mx init --standalone
+```
 ---
 
 ## 2. Configuration & Embedding Modes
@@ -123,7 +132,7 @@ MEX splits context into two specialized tiers to prevent agent context rot while
 | Command | Agent Slash Equivalent | Description |
 | --- | --- | --- |
 | `mx install` | — | One-time global setup (`~/.local/bin/mx`, skills, extensions, MCP). |
-| `mx init [goal] [--harness ...]` | `/mx init [goal]` | Initialize `.vault/` + harness adapters (`omp,pi,claude,antigravity`). |
+| `mx init [goal] [--collection ...] [-y]` | `/mx init [goal]` | Initialize `.vault/` with dedicated collection (interactive wizard in TTY; `-y` for defaults). |
 | `mx bootstrap` | `/mx bootstrap` | Tier-1 Session Start: print `00-INDEX.md` + latest session node. |
 | `mx compact [payload]` | `/mx compact` | Auto-extracts from Git & OMP history (zero args), writes `.vault/sessions/` node, and embeds to Qdrant. |
 | `mx recall "<query>" [limit]` | `/mx recall <query>` | Tier-2 Semantic Search in Qdrant + 1-hop `[[wikilinks]]` summaries. |
