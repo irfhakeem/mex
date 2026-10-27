@@ -1,3 +1,5 @@
+import * as fs from "node:fs";
+import { getGlobalConfigPath, getProjectConfigPath, loadConfig } from "./config";
 import { MexEngine } from "./core/engine";
 import {
   installGlobalMex,
@@ -33,6 +35,7 @@ export async function runCli(
       "  recall <query> [limit]       Tier-2 recall: semantic search in Qdrant with 1-hop Obsidian links",
       "  reindex                      Scan .vault/sessions/ and re-embed modified chunks via SHA-256 cache",
       "  uninstall [options]          Clean and remove MEX from system and/or current project repository",
+      "  config [path|show]           Inspect active configuration paths or resolved settings",
       "",
       "OPTIONS",
       "  --harness <targets>          Harnesses to scaffold: omp,pi,claude,antigravity or all (default: all)",
@@ -66,6 +69,10 @@ export async function runCli(
       "",
       "  # Clean and remove MEX completely from machine and current project",
       "  mex uninstall --all --purge-vault",
+      "",
+      "  # Inspect configuration paths and active settings",
+      "  mex config path",
+      "  mex config show",
       "",
       "ENVIRONMENT VARIABLES",
       "  EMBEDDING_PROVIDER           \"ollama\" (default) | \"openai\" | \"gemini\"",
@@ -177,6 +184,39 @@ export async function runCli(
   if (cmd === "reindex") {
     const res = await engine.reindex();
     return JSON.stringify(res, null, 2);
+  }
+
+  if (cmd === "config") {
+    const sub = rest[0] || "show";
+    const cwd = engine.vault?.cwd || process.cwd();
+    const globalPath = getGlobalConfigPath();
+    const projectPath = getProjectConfigPath(cwd);
+
+    if (sub === "path") {
+      return JSON.stringify(
+        {
+          globalConfig: {
+            path: globalPath,
+            exists: fs.existsSync(globalPath),
+          },
+          projectConfig: {
+            path: projectPath,
+            exists: fs.existsSync(projectPath),
+          },
+        },
+        null,
+        2
+      );
+    }
+
+    if (sub === "show") {
+      const resolved = loadConfig(process.env, cwd);
+      return JSON.stringify(resolved, null, 2);
+    }
+
+    throw new Error(
+      `Unknown config action: ${sub}. Supported: mex config path | mex config show`
+    );
   }
 
   throw new Error(`Unknown command: ${cmd}`);
