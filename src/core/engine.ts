@@ -15,6 +15,7 @@ import type {
   Layer0Result,
   PathRecallOptions,
   ProjectState,
+  QdrantPointType,
   RecallHit,
   RecallQuery,
   RecallResult,
@@ -59,6 +60,105 @@ export function pathsMatch(pathA: string, pathB: string): boolean {
   if (b.endsWith("/" + a)) return true;
   if (a.endsWith("/" + b)) return true;
   return false;
+}
+
+export function normalizeRecallPointType(
+  t?: string
+): QdrantPointType | undefined {
+  if (!t) return undefined;
+  if (t === "summary" || t === "session_summary") return "session_summary";
+  if (t === "plan" || t === "plan_chunk") return "plan_chunk";
+  if (t === "prompt" || t === "prompt_chunk") return "prompt_chunk";
+  if (t === "decision") return "decision";
+  if (t === "gotcha") return "gotcha";
+  if (t === "invariant") return "invariant";
+  return t as QdrantPointType;
+}
+
+export function matchesRecallFilters(
+  hit: RecallHit,
+  query: RecallQuery
+): boolean {
+  const chunk = hit.chunk;
+
+  // 1. Status / Superseded filtering
+  if (query.status && query.status !== "all") {
+    if (chunk.status !== query.status) return false;
+  } else if (!query.includeSuperseded && query.status !== "all") {
+    if (chunk.status === "superseded" || chunk.status === "rejected") {
+      return false;
+    }
+  }
+
+  // 2. Type filtering
+  const expectedType = normalizeRecallPointType(query.type);
+  if (expectedType) {
+    if (chunk.pointType !== expectedType) return false;
+  }
+
+  // 3. Path filtering
+  if (query.path) {
+    const targetPath = query.path;
+    const matchFile = chunk.filePath
+      ? pathsMatch(chunk.filePath, targetPath)
+      : false;
+    const matchPaths = (chunk.paths || []).some((p) =>
+      pathsMatch(p, targetPath)
+    );
+    if (!matchFile && !matchPaths) return false;
+  }
+
+  // 4. Since filtering
+  if (query.since) {
+    if (!chunk.date) return false;
+    const chunkTime = new Date(chunk.date).getTime();
+    const sinceTime = new Date(query.since).getTime();
+    if (!Number.isNaN(chunkTime) && !Number.isNaN(sinceTime)) {
+      if (chunkTime < sinceTime) return false;
+    } else {
+      if (chunk.date < query.since) return false;
+    }
+  }
+
+  return true;
+}
+
+export function applyRecallBudgetAndLimit(
+  hits: RecallHit[],
+  limit: number,
+  budget?: number
+): { hits: RecallHit[]; totalTokens: number } {
+  const selected: RecallHit[] = [];
+  let totalTokens = 0;
+
+  for (const hit of hits) {
+    if (selected.length >= limit) break;
+
+    const hitText = hit.chunk.contextualText || hit.chunk.content;
+    const itemTokens = estimateTokens(hitText);
+
+    if (budget !== undefined && budget > 0) {
+      if (selected.length > 0 && totalTokens + itemTokens > budget) {
+        break;
+      }
+      if (selected.length === 0 && itemTokens > budget) {
+        const maxChars = Math.max(0, budget * 4 - 1);
+        hit.chunk.content = hit.chunk.content.slice(0, maxChars) + "…";
+        hit.chunk.contextualText =
+          (hit.chunk.contextualText || "").slice(0, maxChars) + "…";
+        totalTokens = estimateTokens(
+          hit.chunk.contextualText || hit.chunk.content
+        );
+        selected.push(hit);
+        break;
+      }
+    }
+
+    selected.push(hit);
+    totalTokens += itemTokens;
+  }
+
+  return { hits: selected, totalTokens };
 }
 
 export interface MexEngineDeps {
@@ -576,34 +676,44 @@ export class MexEngine {
     const [queryVector] = await this.embedder.embedBatch([query.query], "query");
 
     if (!isHybrid) {
+      const candidateLimit = Math.max(limit * 4, 30);
       const rawHits = await this.vectorStore.search(
         this.projectId,
         queryVector,
-        limit,
+        candidateLimit,
         query.tags
       );
 
-      const hits: RecallHit[] = [];
-      for (const raw of rawHits) {
-        const neighborSummaries: Record<string, string> = {};
-        for (const link of raw.chunk.wikilinks || []) {
+      const candidateHits: RecallHit[] = rawHits.map((raw) => ({
+        score: raw.score,
+        chunk: raw.chunk,
+        neighborSummaries: {},
+        decisionId: raw.chunk.decisionId,
+      }));
+
+      const filtered = candidateHits.filter((h) =>
+        matchesRecallFilters(h, query)
+      );
+      const { hits: finalHits, totalTokens } = applyRecallBudgetAndLimit(
+        filtered,
+        limit,
+        query.budget
+      );
+
+      for (const hit of finalHits) {
+        for (const link of hit.chunk.wikilinks || []) {
           const summary = await this.vault.readNodeSummary(link);
           if (summary) {
-            neighborSummaries[link] = summary;
+            hit.neighborSummaries[link] = summary;
           }
         }
-        hits.push({
-          score: raw.score,
-          chunk: raw.chunk,
-          neighborSummaries,
-          decisionId: raw.chunk.decisionId,
-        });
       }
 
       return {
         projectId: this.projectId,
         query: query.query,
-        hits,
+        hits: finalHits,
+        totalTokens,
       };
     }
 
@@ -691,8 +801,14 @@ export class MexEngine {
     // 4. Exact Identifier Match Boosting
     const boosted = boostExactIdentifiers(query.query, fused);
 
-    // 5. Truncate to limit & populate neighborSummaries
-    const finalHits = boosted.slice(0, limit);
+    // 5. Filter & Enforce budget / limit
+    const filtered = boosted.filter((h) => matchesRecallFilters(h, query));
+    const { hits: finalHits, totalTokens } = applyRecallBudgetAndLimit(
+      filtered,
+      limit,
+      query.budget
+    );
+
     for (const hit of finalHits) {
       for (const link of hit.chunk.wikilinks || []) {
         const summary = await this.vault.readNodeSummary(link);
@@ -706,6 +822,7 @@ export class MexEngine {
       projectId: this.projectId,
       query: query.query,
       hits: finalHits,
+      totalTokens,
     };
   }
 

@@ -93,6 +93,20 @@ export function formatRecallOutput(res: RecallResult, query: string): string {
       `${idx + 1}. [${scoreFormatted}] ${hit.chunk.title} (${hit.chunk.sessionId}) — Section: ${hit.chunk.heading}`
     );
     lines.push(`   ${hit.chunk.content.replace(/\n+/g, " ").slice(0, 160)}`);
+    const citations: string[] = [];
+    if (hit.chunk.filePath) {
+      citations.push(`source_path: ${hit.chunk.filePath}`);
+    }
+    const decId = hit.decisionId || hit.chunk.decisionId;
+    if (decId) {
+      citations.push(`decision_id: ${decId}`);
+    }
+    if (hit.chunk.status && hit.chunk.status !== "none") {
+      citations.push(`status: ${hit.chunk.status}`);
+    }
+    if (citations.length > 0) {
+      lines.push(`   Citation: ${citations.join(" | ")}`);
+    }
     if (hit.chunk.wikilinks && hit.chunk.wikilinks.length > 0) {
       lines.push(`   Linked: ${hit.chunk.wikilinks.slice(0, 4).join(", ")}`);
     }

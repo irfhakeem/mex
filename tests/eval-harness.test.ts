@@ -269,11 +269,11 @@ describe("Golden Eval Harness", () => {
       goldenYamlLeaky,
       `
 - id: Q-002
-  query: "Radix-Vue primitives"
+  query: "official shadcn-vue primitives"
   must_retrieve:
     - "D-014"
   must_not_retrieve:
-    - "D-009"
+    - "D-014"
   answer_contains:
     - "shadcn-vue"
 `

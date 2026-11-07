@@ -24,7 +24,12 @@ import {
   uninstallProjectHarnesses,
 } from "./harness/installer";
 import { createDefaultEngine } from "./mcp";
-import type { CompactInput, EmbeddingProvider } from "./types";
+import type {
+  CompactInput,
+  DecisionStatus,
+  EmbeddingProvider,
+  QdrantPointType,
+} from "./types";
 import { VaultMigrator } from "./vault/migration";
 import { StateManager } from "./vault/state";
 import { verifyAllMilestones } from "./vault/evidence";
@@ -400,6 +405,10 @@ export async function runCli(
     let budgetTokens: number | undefined;
     let force = false;
     let hybrid: boolean | undefined = undefined;
+    let type: QdrantPointType | undefined;
+    let status: DecisionStatus | "all" | undefined;
+    let since: string | undefined;
+    let includeSuperseded = false;
     const positional: string[] = [];
 
     for (let i = 0; i < rest.length; i++) {
@@ -418,6 +427,29 @@ export async function runCli(
       } else if (arg.startsWith("--budget=")) {
         const val = Number.parseInt(arg.slice("--budget=".length), 10);
         if (Number.isFinite(val) && val > 0) budgetTokens = val;
+      } else if (arg === "--type" || arg === "-t") {
+        if (rest[i + 1]) {
+          type = rest[i + 1] as QdrantPointType;
+          i += 1;
+        }
+      } else if (arg.startsWith("--type=")) {
+        type = arg.slice("--type=".length) as QdrantPointType;
+      } else if (arg === "--status" || arg === "-s") {
+        if (rest[i + 1]) {
+          status = rest[i + 1] as DecisionStatus | "all";
+          i += 1;
+        }
+      } else if (arg.startsWith("--status=")) {
+        status = arg.slice("--status=".length) as DecisionStatus | "all";
+      } else if (arg === "--since") {
+        if (rest[i + 1]) {
+          since = rest[i + 1];
+          i += 1;
+        }
+      } else if (arg.startsWith("--since=")) {
+        since = arg.slice("--since=".length);
+      } else if (arg === "--include-superseded") {
+        includeSuperseded = true;
       } else if (arg === "--force") {
         force = true;
       } else if (arg === "--no-hybrid" || arg === "--dense") {
@@ -429,8 +461,12 @@ export async function runCli(
       }
     }
 
-    if (paths.length > 0) {
-      const res = await engine.recallByPaths(paths, { budgetTokens, force });
+    if (paths.length > 0 && positional.length === 0) {
+      const res = await engine.recallByPaths(paths, {
+        budgetTokens,
+        force,
+        includeAllStatuses: includeSuperseded || status === "all",
+      });
       return isJson
         ? JSON.stringify(res, null, 2)
         : formatRecallOutput(res, paths.join(", "));
@@ -438,7 +474,17 @@ export async function runCli(
 
     const query = positional[0] || "";
     const limit = positional[1] ? Number.parseInt(positional[1], 10) : 5;
-    const res = await engine.recall({ query, limit, hybrid });
+    const res = await engine.recall({
+      query,
+      limit,
+      hybrid,
+      type,
+      status,
+      path: paths[0],
+      since,
+      budget: budgetTokens,
+      includeSuperseded,
+    });
     return isJson ? JSON.stringify(res, null, 2) : formatRecallOutput(res, query);
   }
 

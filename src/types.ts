@@ -248,6 +248,12 @@ export interface RecallQuery {
   tags?: string[];
   limit?: number;
   hybrid?: boolean;
+  type?: QdrantPointType;
+  status?: DecisionStatus | "all";
+  path?: string;
+  since?: string;
+  budget?: number;
+  includeSuperseded?: boolean;
 }
 
 export interface RecallHit {
