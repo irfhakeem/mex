@@ -5,11 +5,14 @@ import { buildAutoCompactInput } from "../vault/extractor";
 import type {
   BootstrapResult,
   CompactInput,
+  DecisionRecord,
+  DecisionRecordInput,
   EmbedderPort,
   HarnessTarget,
   KnowledgeChunk,
   Layer0Options,
   Layer0Result,
+  PathRecallOptions,
   ProjectState,
   RecallHit,
   RecallQuery,
@@ -28,6 +31,27 @@ import { VaultManager } from "../vault/manager";
 import { DecisionManager } from "../vault/decisions";
 import { InvariantsManager } from "../vault/invariants";
 import { EventLogManager } from "../vault/events";
+import { estimateTokens } from "../vault/layer0";
+
+export function normalizePath(p: string): string {
+  return p
+    .replace(/\\/g, "/")
+    .replace(/^\.\//, "")
+    .replace(/^\/+/, "")
+    .replace(/\/+$/, "");
+}
+
+export function pathsMatch(pathA: string, pathB: string): boolean {
+  const a = normalizePath(pathA);
+  const b = normalizePath(pathB);
+  if (!a || !b) return false;
+  if (a === b) return true;
+  if (b.startsWith(a + "/")) return true;
+  if (a.startsWith(b + "/")) return true;
+  if (b.endsWith("/" + a)) return true;
+  if (a.endsWith("/" + b)) return true;
+  return false;
+}
 
 export interface MexEngineDeps {
   cwd: string;
@@ -52,6 +76,7 @@ export class MexEngine {
     this.cachePath = path.join(this.vault.vaultDir, ".mex-cache.json");
     this.deepChunksPath = path.join(this.vault.vaultDir, ".deep-chunks.json");
   }
+  private readonly sessionInjectedIds = new Set<string>();
 
   get decisionManager(): DecisionManager {
     return this.vault.decisionManager;
@@ -538,6 +563,216 @@ export class MexEngine {
       projectId: this.projectId,
       query: query.query,
       hits,
+    };
+  }
+
+  async recordDecision(input: DecisionRecordInput): Promise<DecisionRecord> {
+    const fullInput: Omit<DecisionRecord, "schema"> = {
+      decisionId: input.decisionId,
+      title: input.title,
+      status: input.status ?? "active",
+      supersedes: input.supersedes ? [...input.supersedes] : [],
+      supersededBy: input.supersededBy ?? null,
+      date: input.date || new Date().toISOString().slice(0, 10),
+      sessionId: input.sessionId || "default",
+      tags: input.tags ? [...input.tags] : [],
+      paths: input.paths ? [...input.paths] : [],
+      symbols: input.symbols ? [...input.symbols] : [],
+      packages: input.packages ? [...input.packages] : [],
+      confidence: input.confidence ?? 1.0,
+      origin: input.origin || "agent",
+      context: input.context || "",
+      decision: input.decision || "",
+      rationale: input.rationale || "",
+      rejectedAlternatives: input.rejectedAlternatives
+        ? [...input.rejectedAlternatives]
+        : [],
+      consequences: input.consequences || "",
+      ...(input.commit ? { commit: input.commit } : {}),
+      ...(input.verifiedBy ? { verifiedBy: input.verifiedBy } : {}),
+    };
+
+    const record = await this.vault.decisionManager.addDecision(fullInput);
+
+    try {
+      const embedModel =
+        "model" in this.embedder && typeof this.embedder.model === "string"
+          ? this.embedder.model
+          : "nomic-embed-text";
+      const chunk = chunkDecisionRecord(record, {
+        model: embedModel,
+        dimensions: this.embedder.dimensions,
+        projectId: this.projectId,
+      });
+      await this.indexChunksWithCache([chunk]);
+    } catch {
+      // Best-effort index into vector store
+    }
+
+    return record;
+  }
+
+  clearSessionRecallCache(): void {
+    this.sessionInjectedIds.clear();
+  }
+
+  markSessionInjected(ids: string[]): void {
+    for (const id of ids) {
+      this.sessionInjectedIds.add(id);
+    }
+  }
+
+  async recallByPaths(
+    paths: string[],
+    opts?: PathRecallOptions
+  ): Promise<RecallResult> {
+    const budgetTokens = opts?.budgetTokens ?? 1000;
+    const force = opts?.force ?? false;
+    const includeAllStatuses = opts?.includeAllStatuses ?? false;
+
+    const targetPaths = paths.map(normalizePath).filter(Boolean);
+    if (targetPaths.length === 0) {
+      return {
+        projectId: this.projectId,
+        query: paths.join(", "),
+        hits: [],
+        totalTokens: 0,
+      };
+    }
+
+    const allDecisions = await this.vault.decisionManager.listDecisions();
+    const matchingDecisions = allDecisions.filter((d) => {
+      if (!includeAllStatuses && d.status !== "active") return false;
+      const dPaths = d.paths || [];
+      return dPaths.some((dp) => targetPaths.some((tp) => pathsMatch(dp, tp)));
+    });
+
+    const invariants = await this.vault.invariantsManager.loadInvariants();
+    const matchingGotchas = invariants.filter((inv) => {
+      if (inv.category !== "gotcha") return false;
+      const invPaths = inv.paths || [];
+      return invPaths.some((ip) => targetPaths.some((tp) => pathsMatch(ip, tp)));
+    });
+
+    const sessionNodes = await this.vault.listSessionNodes();
+    const matchingSessionGotchas: KnowledgeChunk[] = [];
+    for (const node of sessionNodes) {
+      const chunks = chunkSessionMarkdown(node.meta, node.content, node.filePath);
+      for (const c of chunks) {
+        if (
+          c.pointType === "gotcha" &&
+          (c.paths || []).some((cp) => targetPaths.some((tp) => pathsMatch(cp, tp)))
+        ) {
+          matchingSessionGotchas.push(c);
+        }
+      }
+    }
+
+    interface Candidate {
+      id: string;
+      hit: RecallHit;
+      content: string;
+    }
+
+    let candidates: Candidate[] = [];
+
+    const embedModel =
+      "model" in this.embedder && typeof this.embedder.model === "string"
+        ? this.embedder.model
+        : "nomic-embed-text";
+
+    for (const dec of matchingDecisions) {
+      const chunk = chunkDecisionRecord(dec, {
+        model: embedModel,
+        dimensions: this.embedder.dimensions,
+        projectId: this.projectId,
+      });
+      candidates.push({
+        id: dec.decisionId,
+        hit: {
+          score: 1.0,
+          chunk,
+          decisionId: dec.decisionId,
+          neighborSummaries: {},
+        },
+        content: chunk.contextualText || chunk.content,
+      });
+    }
+
+    for (const gotcha of matchingGotchas) {
+      const chunk: KnowledgeChunk = {
+        id: deterministicUuid(`${this.projectId}:gotcha:${gotcha.id}`),
+        projectId: this.projectId,
+        sessionId: gotcha.originSession || "global",
+        filePath: ".vault/invariants.md",
+        title: `Gotcha: ${gotcha.id}`,
+        heading: "Gotchas",
+        date: gotcha.addedDate,
+        tags: ["gotcha"],
+        wikilinks: ["[[invariants]]"],
+        content: gotcha.rule,
+        contextualText: `[Gotcha: ${gotcha.id}]\n${gotcha.rule}`,
+        contentHash: sha256Hex(gotcha.rule),
+        pointType: "gotcha",
+        paths: gotcha.paths || [],
+        origin: "invariant",
+        confidence: 1.0,
+      };
+      candidates.push({
+        id: gotcha.id,
+        hit: {
+          score: 1.0,
+          chunk,
+          ruleId: gotcha.id,
+          neighborSummaries: {},
+        },
+        content: chunk.contextualText,
+      });
+    }
+
+    for (const chunk of matchingSessionGotchas) {
+      candidates.push({
+        id: chunk.id,
+        hit: {
+          score: 1.0,
+          chunk,
+          neighborSummaries: {},
+        },
+        content: chunk.contextualText,
+      });
+    }
+
+    if (!force) {
+      candidates = candidates.filter((c) => !this.sessionInjectedIds.has(c.id));
+    }
+
+    const selectedHits: RecallHit[] = [];
+    let totalTokens = 0;
+
+    for (const c of candidates) {
+      const itemTokens = estimateTokens(c.content);
+      if (selectedHits.length > 0 && totalTokens + itemTokens > budgetTokens) {
+        break;
+      }
+      if (selectedHits.length === 0 && itemTokens > budgetTokens) {
+        const maxChars = budgetTokens * 4;
+        c.hit.chunk.content = c.hit.chunk.content.slice(0, maxChars) + "…";
+        c.hit.chunk.contextualText = (c.hit.chunk.contextualText || "").slice(0, maxChars) + "…";
+        totalTokens = estimateTokens(c.hit.chunk.contextualText || c.hit.chunk.content);
+        selectedHits.push(c.hit);
+        this.sessionInjectedIds.add(c.id);
+        break;
+      }
+      selectedHits.push(c.hit);
+      totalTokens += itemTokens;
+      this.sessionInjectedIds.add(c.id);
+    }
+
+    return {
+      projectId: this.projectId,
+      query: paths.join(", "),
+      hits: selectedHits,
+      totalTokens,
     };
   }
 }

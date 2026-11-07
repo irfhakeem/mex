@@ -89,8 +89,10 @@ export function serializeInvariantsMarkdown(rules: InvariantRule[]): string {
     if (r.originSession) {
       lines.push(`  - origin: ${r.originSession}`);
     }
+    if (r.paths && r.paths.length > 0) {
+      lines.push(`  - paths: ${r.paths.join(", ")}`);
+    }
   }
-
   return lines.join("\n") + "\n";
 }
 
@@ -112,6 +114,7 @@ export function parseInvariantsMarkdown(markdown: string): InvariantRule[] {
           addedDate: currentRule.addedDate || new Date().toISOString().slice(0, 10),
           ...(currentRule.checkCmd ? { checkCmd: currentRule.checkCmd } : {}),
           ...(currentRule.originSession ? { originSession: currentRule.originSession } : {}),
+          ...(currentRule.paths && currentRule.paths.length > 0 ? { paths: currentRule.paths } : {}),
         });
       }
     }
@@ -207,6 +210,14 @@ export function parseInvariantsMarkdown(markdown: string): InvariantRule[] {
       const catMatch = trimmed.match(/^-\s*category:\s*(.+)$/i);
       if (catMatch) {
         currentRule.category = normalizeCategory(catMatch[1]);
+        continue;
+      }
+      const pathsMatch = trimmed.match(/^-\s*(?:paths?):\s*(.+)$/i);
+      if (pathsMatch) {
+        currentRule.paths = pathsMatch[1]
+          .split(",")
+          .map((s) => s.trim())
+          .filter(Boolean);
         continue;
       }
     }

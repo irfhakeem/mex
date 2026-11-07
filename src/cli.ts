@@ -51,6 +51,7 @@ export async function runCli(
       "  bootstrap [--layer0]         Tier-1 session start: load project goal, decisions, and latest session (or Layer 0)",
       "  compact [--from-events]      Tier-2 session end: auto-compact via Git/events, or pass title/JSON",
       "  recall <query> [limit]       Tier-2 recall: semantic search in Qdrant with 1-hop Obsidian links",
+      "  recall --path <file>         Path-scoped recall: match active decisions and gotchas for file",
       "  reindex                      Scan .vault/sessions/ and re-embed modified chunks via SHA-256 cache",
       "  uninstall [options]          Clean and remove MEX from system and/or current project repository",
       "  config [path|show]           Inspect active configuration paths or resolved settings",
@@ -376,6 +377,38 @@ export async function runCli(
   }
 
   if (cmd === "recall") {
+    const paths: string[] = [];
+    let budgetTokens: number | undefined;
+    let force = false;
+
+    for (let i = 0; i < rest.length; i++) {
+      const arg = rest[i];
+      if (arg === "--path" || arg === "-p") {
+        if (rest[i + 1]) {
+          paths.push(rest[i + 1]);
+          i += 1;
+        }
+      } else if (arg.startsWith("--path=")) {
+        paths.push(arg.slice("--path=".length));
+      } else if (arg === "--budget") {
+        const val = Number.parseInt(rest[i + 1] || "", 10);
+        if (Number.isFinite(val) && val > 0) budgetTokens = val;
+        i += 1;
+      } else if (arg.startsWith("--budget=")) {
+        const val = Number.parseInt(arg.slice("--budget=".length), 10);
+        if (Number.isFinite(val) && val > 0) budgetTokens = val;
+      } else if (arg === "--force") {
+        force = true;
+      }
+    }
+
+    if (paths.length > 0) {
+      const res = await engine.recallByPaths(paths, { budgetTokens, force });
+      return isJson
+        ? JSON.stringify(res, null, 2)
+        : formatRecallOutput(res, paths.join(", "));
+    }
+
     const query = rest[0] || "";
     const limit = rest[1] ? Number.parseInt(rest[1], 10) : 5;
     const res = await engine.recall({ query, limit });

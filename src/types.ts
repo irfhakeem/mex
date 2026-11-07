@@ -176,6 +176,7 @@ export interface InvariantRule {
   checkCmd?: string;
   addedDate: string;
   originSession?: string;
+  paths?: string[];
 }
 
 export interface InvariantVerificationResult {
@@ -241,13 +242,28 @@ export interface RecallHit {
   score: number;
   chunk: KnowledgeChunk;
   neighborSummaries: Record<string, string>;
+  decisionId?: string;
+  ruleId?: string;
 }
 
 export interface RecallResult {
   projectId: string;
   query: string;
   hits: RecallHit[];
+  totalTokens?: number;
 }
+
+export interface PathRecallOptions {
+  budgetTokens?: number;
+  force?: boolean;
+  includeAllStatuses?: boolean;
+}
+
+export type DecisionRecordInput = Partial<DecisionRecord> & {
+  decisionId: string;
+  title: string;
+};
+
 
 export interface EmbedderPort {
   readonly dimensions: number;
