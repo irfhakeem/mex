@@ -112,4 +112,66 @@ describe("STATE.md & StateManager", () => {
     expect(sm.vaultDir).toBe(path.join(tmp, ".vault"));
     expect(sm.statePath).toBe(path.join(tmp, ".vault", "STATE.md"));
   });
+
+  test("preserves parentheses in milestone title when no evidence label is present", () => {
+    const raw = [
+      "---",
+      "schema: 1",
+      "projectId: paren-test",
+      "updated: 2026-11-08T00:00:00Z",
+      "updatedBy: tester",
+      "---",
+      "",
+      "## 1. Goal",
+      "Parser robustness",
+      "",
+      "## 2. Milestones",
+      "- [doing] M1: Core parser (AST)",
+      "- [done] M2: Evaluation runner (evidence: bun test)",
+      "",
+      "## 5. Next Action",
+      "Run checks",
+    ].join("\n");
+
+    const parsed = parseStateMarkdown(raw);
+    expect(parsed.milestones[0].title).toBe("Core parser (AST)");
+    expect(parsed.milestones[0].evidence).toBeUndefined();
+    expect(parsed.milestones[1].title).toBe("Evaluation runner");
+    expect(parsed.milestones[1].evidence).toBe("bun test");
+  });
+
+  test("parses combined Goal & Non-goals heading", () => {
+    const raw = [
+      "---",
+      "schema: 1",
+      "projectId: combined-test",
+      "updated: 2026-11-08T00:00:00Z",
+      "updatedBy: tester",
+      "---",
+      "",
+      "## 1. Goal & Non-goals",
+      "Ship fast and lean memory engine",
+      "",
+      "### Non-Goals",
+      "- Cloud syncing",
+      "- Heavy frameworks",
+      "",
+      "## 5. Next Action",
+      "Ship it",
+    ].join("\n");
+
+    const parsed = parseStateMarkdown(raw);
+    expect(parsed.goal).toBe("Ship fast and lean memory engine");
+    expect(parsed.nonGoals).toEqual(["Cloud syncing", "Heavy frameworks"]);
+  });
+
+  test("StateManager constructor handles .vault vs non-.vault directories", () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "mex-vdir-"));
+    const directVault = path.join(tmp, "custom.vault");
+    const smDirect = new StateManager(directVault, "direct-proj");
+    expect(smDirect.vaultDir).toBe(directVault);
+
+    const smRoot = new StateManager(tmp, "root-proj");
+    expect(smRoot.vaultDir).toBe(path.join(tmp, ".vault"));
+  });
 });

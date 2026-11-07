@@ -134,7 +134,13 @@ export function parseStateMarkdown(raw: string): ProjectState {
   const gitHead = data.gitHead || data.git_head || undefined;
 
   // 1. Goal & Non-Goals
-  const goalText = sections.get("goal") || "";
+  const goalText =
+    sections.get("goal") ||
+    sections.get("goal & non-goals") ||
+    sections.get("goal & non goals") ||
+    sections.get("goal and non-goals") ||
+    sections.get("goal and non goals") ||
+    "";
   let goal = goalText.trim();
   let nonGoals: string[] = [];
 
@@ -144,6 +150,11 @@ export function parseStateMarkdown(raw: string): ProjectState {
     nonGoals = extractListItems(nonGoalsMatch[1]);
   } else if (sections.has("non-goals") || sections.has("non goals")) {
     nonGoals = extractListItems(sections.get("non-goals") || sections.get("non goals"));
+  }
+
+  const goalPrefixMatch = goal.match(/^Goal:\s*([\s\S]*)/i);
+  if (goalPrefixMatch) {
+    goal = goalPrefixMatch[1].trim();
   }
 
   // 2. Milestones
@@ -168,7 +179,7 @@ export function parseStateMarkdown(raw: string): ProjectState {
         let title = mMatch[3].trim();
         let evidence: string | undefined = undefined;
 
-        const evMatch = title.match(/^(.*?)\s*\((?:evidence:\s*)?([^)]+)\)$/i);
+        const evMatch = title.match(/^(.*?)\s*\(\s*evidence:\s*([^)]+)\)$/i);
         if (evMatch) {
           title = evMatch[1].trim();
           evidence = evMatch[2].trim();
@@ -220,13 +231,10 @@ export class StateManager {
   constructor(vaultDirOrConfig: string | MexConfig, projectId?: string) {
     if (typeof vaultDirOrConfig === "string") {
       this.projectId = projectId ?? "";
-      if (path.basename(vaultDirOrConfig) === ".vault") {
-        this.vaultDir = vaultDirOrConfig;
-      } else if (fs.existsSync(path.join(vaultDirOrConfig, ".vault"))) {
-        this.vaultDir = path.join(vaultDirOrConfig, ".vault");
-      } else {
-        this.vaultDir = vaultDirOrConfig;
-      }
+      this.vaultDir =
+        vaultDirOrConfig.endsWith(".vault") || path.basename(vaultDirOrConfig) === ".vault"
+          ? vaultDirOrConfig
+          : path.join(vaultDirOrConfig, ".vault");
     } else {
       this.projectId = vaultDirOrConfig.projectId;
       this.vaultDir = path.join(vaultDirOrConfig.cwd, ".vault");
