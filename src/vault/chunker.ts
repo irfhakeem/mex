@@ -10,6 +10,7 @@ import { getDecisionFilename } from "./decisions";
 import { computeContentHash } from "../vector/embedder";
 import { estimateTokens } from "./layer0";
 
+import { redactSecrets } from "../security/redactor";
 export interface TextChunk {
   text: string;
   content: string;
@@ -184,7 +185,8 @@ export function chunkSessionMarkdown(
 ): KnowledgeChunk[] {
   const maxTokens = opts?.maxTokens ?? 1000;
   const overlapTokens = opts?.overlapTokens ?? 100;
-  const normalized = body.replace(/\r\n/g, "\n");
+  const sanitizedBody = redactSecrets(body).sanitized;
+  const normalized = sanitizedBody.replace(/\r\n/g, "\n");
   const lines = normalized.split("\n");
 
   const sections: Array<{ heading: string; contentLines: string[] }> = [];
@@ -226,7 +228,8 @@ export function chunkSessionMarkdown(
 
   const preambleLinks = extractWikilinks(preambleLines.join("\n"));
   const metaLinks = extractWikilinks(`${meta.prev_session} ${meta.hub}`);
-  const headerPrefix = `[Project: ${meta.project} | Session: ${meta.session_id} (${meta.title}) | Date: ${meta.date} | Tags: ${meta.tags.join(", ")}]`;
+  const sanitizedTitle = redactSecrets(meta.title).sanitized;
+  const headerPrefix = `[Project: ${meta.project} | Session: ${meta.session_id} (${sanitizedTitle}) | Date: ${meta.date} | Tags: ${meta.tags.join(", ")}]`;
   const embedTextVersion = opts?.embedTextVersion ?? 1;
 
   const chunks: KnowledgeChunk[] = [];
@@ -257,7 +260,7 @@ export function chunkSessionMarkdown(
           projectId: meta.project,
           sessionId: meta.session_id,
           filePath,
-          title: meta.title,
+          title: sanitizedTitle,
           heading: sec.heading,
           date: meta.date,
           tags: meta.tags,
@@ -296,7 +299,7 @@ export function chunkSessionMarkdown(
         projectId: meta.project,
         sessionId: meta.session_id,
         filePath,
-        title: meta.title,
+        title: sanitizedTitle,
         heading: sec.heading,
         date: meta.date,
         tags: meta.tags,
@@ -325,17 +328,23 @@ export function chunkDecisionRecord(
   decision: DecisionRecord,
   opts: { model: string; dimensions: number; projectId?: string }
 ): KnowledgeChunk {
-  const lines: string[] = [decision.title];
-  if (decision.context && decision.context.trim()) {
-    const ctx = decision.context.trim();
+  const sanitizedTitle = redactSecrets(decision.title).sanitized;
+  const sanitizedDecision = redactSecrets(decision.decision).sanitized;
+  const sanitizedContext = decision.context ? redactSecrets(decision.context).sanitized : "";
+  const sanitizedRationale = decision.rationale ? redactSecrets(decision.rationale).sanitized : "";
+  const sanitizedRejected = decision.rejectedAlternatives?.map((a) => redactSecrets(a).sanitized);
+
+  const lines: string[] = [sanitizedTitle];
+  if (sanitizedContext && sanitizedContext.trim()) {
+    const ctx = sanitizedContext.trim();
     lines.push(ctx.toLowerCase().startsWith("context:") ? ctx : `Context: ${ctx}`);
   }
-  if (decision.decision && decision.decision.trim()) {
-    const dec = decision.decision.trim();
+  if (sanitizedDecision && sanitizedDecision.trim()) {
+    const dec = sanitizedDecision.trim();
     lines.push(dec.toLowerCase().startsWith("decision:") ? dec : `Decision: ${dec}`);
   }
-  if (decision.rationale && decision.rationale.trim()) {
-    const rat = decision.rationale.trim();
+  if (sanitizedRationale && sanitizedRationale.trim()) {
+    const rat = sanitizedRationale.trim();
     lines.push(rat.toLowerCase().startsWith("rationale:") ? rat : `Rationale: ${rat}`);
   }
   const embedText = lines.filter(Boolean).join("\n\n");
@@ -349,12 +358,12 @@ export function chunkDecisionRecord(
     projectId: opts.projectId ?? "",
     sessionId: decision.sessionId,
     filePath: `.vault/decisions/${getDecisionFilename(decision)}`,
-    title: decision.title,
+    title: sanitizedTitle,
     heading: "Decision",
     date: decision.date,
     tags: decision.tags,
     wikilinks: ["[[decisions]]", ...(decision.supersedes || []).map((s) => `[[${s}]]`)],
-    content: decision.decision,
+    content: sanitizedDecision,
     contextualText: embedText,
     embedText,
     contentHash,
@@ -365,8 +374,8 @@ export function chunkDecisionRecord(
     supersedes: decision.supersedes || [],
     origin: decision.origin,
     confidence: decision.confidence,
-    rationale: decision.rationale,
-    rejectedAlternatives: decision.rejectedAlternatives,
+    rationale: sanitizedRationale,
+    rejectedAlternatives: sanitizedRejected,
     embeddingModel: opts.model,
     embedTextVersion,
   };

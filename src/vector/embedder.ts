@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import type { EmbedderPort, EmbeddingProvider } from "../types";
+import { redactSecrets } from "../security/redactor";
 
 export function formatEmbeddingInput(
   provider: EmbeddingProvider,
@@ -64,7 +65,8 @@ export class ProviderEmbedder implements EmbedderPort {
   ): Promise<number[][]> {
     if (texts.length === 0) return [];
 
-    const formatted = texts.map((t) =>
+    const sanitized = texts.map((t) => redactSecrets(t).sanitized);
+    const formatted = sanitized.map((t) =>
       formatEmbeddingInput(this.provider, this.model, t, purpose)
     );
 
