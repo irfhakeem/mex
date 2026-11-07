@@ -49,7 +49,12 @@ export class EventLogManager {
       const files = await fs.promises.readdir(this.eventsDir);
       for (const file of files) {
         if (!file.endsWith(".jsonl")) continue;
-        if (file === `${sessionId}.jsonl` || file.endsWith(`-${sessionId}.jsonl`)) {
+        const stem = file.replace(/\.jsonl$/, "");
+        if (
+          stem === sessionId ||
+          stem.endsWith(`-${sessionId}`) ||
+          sessionId.endsWith(`-${stem}`)
+        ) {
           return path.join(this.eventsDir, file);
         }
       }
@@ -96,14 +101,17 @@ export class EventLogManager {
           }
         }
       }
+      if (!handle) {
+        throw new Error(
+          `Failed to acquire lock for ${filePath} after ${maxRetries} retries`
+        );
+      }
 
       try {
         return await fn();
       } finally {
-        if (handle) {
-          await handle.close().catch(() => {});
-          await fs.promises.unlink(lockPath).catch(() => {});
-        }
+        await handle.close().catch(() => {});
+        await fs.promises.unlink(lockPath).catch(() => {});
       }
     };
 
@@ -163,7 +171,12 @@ export class EventLogManager {
 
     if (sessionId) {
       for (const f of jsonlFiles) {
-        if (f === `${sessionId}.jsonl` || f.endsWith(`-${sessionId}.jsonl`)) {
+        const stem = f.replace(/\.jsonl$/, "");
+        if (
+          stem === sessionId ||
+          stem.endsWith(`-${sessionId}`) ||
+          sessionId.endsWith(`-${stem}`)
+        ) {
           targetFiles.push(f);
         }
       }
@@ -188,8 +201,14 @@ export class EventLogManager {
           try {
             const ev = JSON.parse(trimmed) as MexEvent;
             if (ev && typeof ev === "object" && ev.eventId) {
-              if (sessionId && ev.sessionId !== sessionId) {
-                continue;
+              if (sessionId) {
+                const matchSession =
+                  ev.sessionId === sessionId ||
+                  ev.sessionId.endsWith(`-${sessionId}`) ||
+                  sessionId.endsWith(`-${ev.sessionId}`);
+                if (!matchSession) {
+                  continue;
+                }
               }
               if (!seenEventIds.has(ev.eventId)) {
                 seenEventIds.add(ev.eventId);
@@ -339,7 +358,17 @@ export class EventLogManager {
             if (existing) {
               if (mRec.title) existing.title = String(mRec.title);
               if (mRec.status) existing.status = mRec.status as StateMilestone["status"];
-              if (mRec.evidence) existing.evidence = String(mRec.evidence);
+              if (mRec.evidence) {
+                const evStr = String(mRec.evidence).trim();
+                if (existing.evidence) {
+                  const parts = existing.evidence.split(";").map((p) => p.trim());
+                  if (!parts.includes(evStr)) {
+                    existing.evidence = `${existing.evidence}; ${evStr}`;
+                  }
+                } else {
+                  existing.evidence = evStr;
+                }
+              }
             } else {
               milestones.push({
                 id: mId,
@@ -377,9 +406,15 @@ export class EventLogManager {
           if (mId && evidence) {
             const existing = milestones.find((m) => m.id === mId);
             if (existing) {
-              existing.evidence = existing.evidence
-                ? `${existing.evidence}; ${evidence}`
-                : evidence;
+              const evStr = evidence.trim();
+              if (existing.evidence) {
+                const parts = existing.evidence.split(";").map((p) => p.trim());
+                if (!parts.includes(evStr)) {
+                  existing.evidence = `${existing.evidence}; ${evStr}`;
+                }
+              } else {
+                existing.evidence = evStr;
+              }
             } else {
               milestones.push({
                 id: mId,
@@ -463,23 +498,39 @@ export class EventLogManager {
       }
     }
 
+    const decisionsToSupersede = new Map<string, string>();
+    for (const dec of newDecisions) {
+      for (const sId of dec.supersedes) {
+        if (!newDecisionsMap.has(sId)) {
+          decisionsToSupersede.set(sId, dec.decisionId);
+        }
+      }
+    }
     for (const ev of events) {
       if (ev.type === "decision_superseded") {
-        const dId = String(ev.data?.decisionId || ev.data?.id || "");
+        const dId = String(
+          ev.data?.decisionId || ev.data?.id || ev.data?.supersededId || ""
+        );
         const supersededBy = String(ev.data?.supersededBy || "");
         if (dId && !newDecisionsMap.has(dId)) {
-          try {
-            const all = await this.decisionManager.listDecisions();
-            const existing = all.find((d) => d.decisionId === dId);
-            if (existing) {
-              existing.status = "superseded";
-              existing.supersededBy = supersededBy;
-              await this.decisionManager.saveDecision(existing);
-            }
-          } catch {
-            // ignore
+          decisionsToSupersede.set(dId, supersededBy);
+        }
+      }
+    }
+
+    if (decisionsToSupersede.size > 0) {
+      try {
+        const all = await this.decisionManager.listDecisions();
+        for (const [targetId, supersedingId] of decisionsToSupersede) {
+          const existing = all.find((d) => d.decisionId === targetId);
+          if (existing) {
+            existing.status = "superseded";
+            existing.supersededBy = supersedingId;
+            await this.decisionManager.saveDecision(existing);
           }
         }
+      } catch {
+        // ignore
       }
     }
 

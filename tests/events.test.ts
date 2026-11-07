@@ -261,4 +261,160 @@ describe("Write-Ahead Event Log", () => {
     expect(decisions.length).toBe(1);
     expect(decisions[0].decisionId).toBe("D-100");
   });
+
+  test("session without events does not pull prior session events during compact", async () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "mex-no-pollution-"));
+    const engine = new MexEngine({
+      cwd: tmp,
+      projectId: "test-no-pollution",
+      embedder: new DeterministicMockEmbedder(64),
+      vectorStore: new InMemoryVectorStore(),
+    });
+
+    await engine.init("No pollution goal");
+
+    // Session 1 emits an event
+    await engine.eventLogManager.appendEvent({
+      sessionId: "s01",
+      agent: "omp",
+      type: "decision_recorded",
+      data: {
+        decisionId: "D-S01",
+        title: "Session 1 Decision",
+        decision: "Decision from s01",
+        rationale: "Initial choice"
+      }
+    });
+
+    // Compact session 1
+    await engine.compact({
+      title: "Session 1",
+      slug: "session-1",
+      summary: "Completed session 1",
+      sessionId: "s01",
+    });
+
+    // Session 2 has NO events
+    const res2 = await engine.compact({
+      title: "Session 2",
+      slug: "session-2",
+      summary: "Clean session 2 with zero events",
+      decisions: [],
+      open_tasks: [],
+    });
+
+    // Session 2 body should NOT contain Session 1's decision
+    expect(res2.node.body).not.toContain("D-S01");
+  });
+
+  test("superseding cross-session decisions updates the on-disk decision", async () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "mex-cross-session-"));
+    const em = new EventLogManager(tmp);
+
+    // Session 1 creates D-200
+    await em.appendEvent({
+      sessionId: "s01",
+      agent: "omp",
+      type: "decision_recorded",
+      data: {
+        decisionId: "D-200",
+        title: "Legacy Engine",
+        decision: "Use legacy sync engine",
+        rationale: "Simplicity"
+      }
+    });
+    await em.consolidateEvents("s01");
+
+    const initialDecisions = await em.decisionManager.listDecisions();
+    const d200Initial = initialDecisions.find(d => d.decisionId === "D-200");
+    expect(d200Initial?.status).toBe("active");
+
+    // Session 2 supersedes D-200 via decision_recorded with supersedes
+    await em.appendEvent({
+      sessionId: "s02",
+      agent: "omp",
+      type: "decision_recorded",
+      data: {
+        decisionId: "D-201",
+        title: "Modern Async Engine",
+        decision: "Use async event engine",
+        rationale: "High throughput",
+        supersedes: ["D-200"]
+      }
+    });
+    await em.consolidateEvents("s02");
+
+    const updatedDecisions = await em.decisionManager.listDecisions();
+    const d200Updated = updatedDecisions.find(d => d.decisionId === "D-200");
+    const d201 = updatedDecisions.find(d => d.decisionId === "D-201");
+
+    expect(d200Updated?.status).toBe("superseded");
+    expect(d200Updated?.supersededBy).toBe("D-201");
+    expect(d201?.status).toBe("active");
+  });
+
+  test("deduplicates evidence on milestone", async () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "mex-ev-dedup-"));
+    const em = new EventLogManager(tmp);
+
+    await em.appendEvent({
+      sessionId: "s01",
+      agent: "omp",
+      type: "task_updated",
+      data: {
+        milestone: {
+          id: "M-TEST",
+          title: "Test milestone",
+          status: "doing",
+          evidence: "log attached"
+        }
+      }
+    });
+
+    // Attaching same evidence twice
+    await em.appendEvent({
+      sessionId: "s01",
+      agent: "omp",
+      type: "evidence_attached",
+      data: {
+        milestoneId: "M-TEST",
+        evidence: "log attached"
+      }
+    });
+
+    await em.appendEvent({
+      sessionId: "s01",
+      agent: "omp",
+      type: "evidence_attached",
+      data: {
+        milestoneId: "M-TEST",
+        evidence: "new benchmark passed"
+      }
+    });
+
+    const res = await em.consolidateEvents("s01");
+    const m = res.stateUpdates.milestones?.find(m => m.id === "M-TEST");
+    expect(m?.evidence).toBe("log attached; new benchmark passed");
+  });
+
+  test("matches session id between short and date-prefixed formats", async () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "mex-ev-match-"));
+    const em = new EventLogManager(tmp);
+
+    await em.appendEvent({
+      sessionId: "2026-11-08-s99",
+      agent: "omp",
+      type: "next_action_set",
+      data: { nextAction: "Verify match" }
+    });
+
+    // Query using short id "s99"
+    const eventsShort = await em.getEvents("s99");
+    expect(eventsShort.length).toBe(1);
+    expect(eventsShort[0].sessionId).toBe("2026-11-08-s99");
+
+    // Query using full id
+    const eventsFull = await em.getEvents("2026-11-08-s99");
+    expect(eventsFull.length).toBe(1);
+  });
 });

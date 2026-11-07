@@ -306,12 +306,12 @@ export class VaultManager {
     }
 
     const decisionLines =
-      input.decisions.length > 0
+      input.decisions && input.decisions.length > 0
         ? input.decisions.map((d) => `- ${d}`)
         : ["- None recorded."];
 
     const openTaskLines =
-      input.open_tasks.length > 0
+      input.open_tasks && input.open_tasks.length > 0
         ? input.open_tasks.map((t) => `- [ ] ${t}`)
         : ["- [x] All session tasks completed."];
     const intentLines: string[] = [];

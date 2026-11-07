@@ -243,7 +243,13 @@ export class MexEngine {
   }> {
     const baseInput: CompactInput =
       input && input.title && input.summary
-        ? (input as CompactInput)
+        ? {
+            decisions: [],
+            open_tasks: [],
+            tags: [],
+            files_touched: [],
+            ...input,
+          }
         : {
             ...buildAutoCompactInput({ cwd: this.vault.cwd }),
             ...input,
@@ -251,7 +257,12 @@ export class MexEngine {
     // Consolidate mid-session write-ahead events if present
     const requestedSessionId = input?.sessionId || input?.session_id;
     let targetSessionId = requestedSessionId;
-    if (!targetSessionId) {
+    if (requestedSessionId) {
+      const events = await this.vault.eventLogManager.getEvents(requestedSessionId);
+      if (events.length === 0) {
+        targetSessionId = undefined;
+      }
+    } else {
       const existing = await this.vault.listSessionNodes();
       const seqNum = String(existing.length + 1).padStart(2, "0");
       const datePrefix = (now || new Date()).toISOString().slice(0, 10);
@@ -266,14 +277,10 @@ export class MexEngine {
         if (shortEvents.length > 0) {
           targetSessionId = computedShort;
         } else {
-          const allEvents = await this.vault.eventLogManager.getEvents();
-          if (allEvents.length > 0) {
-            targetSessionId = allEvents[allEvents.length - 1].sessionId;
-          }
+          targetSessionId = undefined;
         }
       }
     }
-
     if (targetSessionId) {
       const consolidated = await this.vault.eventLogManager.consolidateEvents(targetSessionId);
       if (consolidated.newDecisions.length > 0) {
