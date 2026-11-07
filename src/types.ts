@@ -83,6 +83,29 @@ export interface BootstrapResult {
   indexMarkdown: string;
   decisionsMarkdown: string;
   latestSession: SessionNode | null;
+  stateMarkdown?: string;
+}
+
+export interface StateMilestone {
+  id: string;
+  title: string;
+  status: "todo" | "doing" | "done" | "blocked";
+  evidence?: string;
+}
+
+export interface ProjectState {
+  schema: number;
+  projectId: string;
+  updated: string;
+  updatedBy: string;
+  gitHead?: string;
+  goal: string;
+  nonGoals: string[];
+  milestones: StateMilestone[];
+  inFlight: string[];
+  blockers: string[];
+  nextAction: string;
+  openQuestions: string[];
 }
 
 export interface RecallQuery {

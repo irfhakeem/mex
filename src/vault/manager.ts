@@ -3,16 +3,20 @@ import * as path from "node:path";
 import type {
   BootstrapResult,
   CompactInput,
+  ProjectState,
   SessionFrontmatter,
   SessionNode,
 } from "../types";
 import { parseSessionMarkdown, serializeSessionMarkdown } from "./frontmatter";
+import { StateManager } from "./state";
 
 export class VaultManager {
   readonly vaultDir: string;
   readonly sessionsDir: string;
   readonly indexPath: string;
   readonly decisionsPath: string;
+  readonly statePath: string;
+  readonly stateManager: StateManager;
 
   constructor(
     readonly cwd: string,
@@ -22,6 +26,8 @@ export class VaultManager {
     this.sessionsDir = path.join(this.vaultDir, "sessions");
     this.indexPath = path.join(this.vaultDir, "00-INDEX.md");
     this.decisionsPath = path.join(this.vaultDir, "decisions.md");
+    this.statePath = path.join(this.vaultDir, "STATE.md");
+    this.stateManager = new StateManager(this.vaultDir, this.projectId);
   }
 
   async initVault(
@@ -54,6 +60,23 @@ export class VaultManager {
         []
       );
       fs.writeFileSync(this.indexPath, indexMd, "utf8");
+    }
+
+    if (!fs.existsSync(this.statePath)) {
+      const initialState: ProjectState = {
+        schema: 1,
+        projectId: this.projectId,
+        updated: new Date().toISOString(),
+        updatedBy: "init",
+        goal: projectGoal,
+        nonGoals: [],
+        milestones: [],
+        inFlight: [],
+        blockers: [],
+        nextAction: "Define initial tasks and milestones.",
+        openQuestions: [],
+      };
+      await this.stateManager.saveState(initialState);
     }
 
     return { vaultPath: this.vaultDir, indexPath: this.indexPath };
@@ -340,11 +363,16 @@ export class VaultManager {
     const latestSession =
       sessions.length > 0 ? sessions[sessions.length - 1] : null;
 
+    const stateMarkdown = fs.existsSync(this.statePath)
+      ? fs.readFileSync(this.statePath, "utf8")
+      : undefined;
+
     return {
       projectId: this.projectId,
       indexMarkdown,
       decisionsMarkdown,
       latestSession,
+      ...(stateMarkdown ? { stateMarkdown } : {}),
     };
   }
 
@@ -365,5 +393,13 @@ export class VaultManager {
       }
     }
     return null;
+  }
+
+  async getState(): Promise<ProjectState> {
+    return this.stateManager.getState();
+  }
+
+  async saveState(state: ProjectState): Promise<void> {
+    return this.stateManager.saveState(state);
   }
 }
