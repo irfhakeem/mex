@@ -324,10 +324,12 @@ export async function runCli(
   if (cmd === "bootstrap") {
     if (rest.includes("--layer0") || rest.includes("--l0")) {
       const budgetIdx = rest.findIndex((r) => r === "--budget");
-      const budget =
+      const rawBudget =
         budgetIdx !== -1 && rest[budgetIdx + 1]
           ? Number.parseInt(rest[budgetIdx + 1], 10)
           : 1500;
+      const budget =
+        Number.isFinite(rawBudget) && rawBudget > 0 ? rawBudget : 1500;
       const l0 = await engine.bootstrapLayer0({ budgetTokens: budget });
       return isJson ? JSON.stringify(l0, null, 2) : l0.content;
     }

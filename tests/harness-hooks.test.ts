@@ -53,6 +53,49 @@ describe("Layer 0 Injection & Pre-Compaction Hooks", () => {
     expect(l0.truncated).toBe(true);
   });
 
+  test("bootstrapLayer0 progressively drops openQuestions while preserving Goal and INVARIANTS under intermediate budget", async () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "mex-l0-inter-"));
+    const engine = new MexEngine({
+      cwd: tmp,
+      projectId: "l0-inter",
+      embedder: new DeterministicMockEmbedder(64),
+      vectorStore: new InMemoryVectorStore(),
+    });
+
+    await engine.init("Preserve Essential Architecture Goal");
+
+    await engine.invariantsManager.saveInvariants([
+      {
+        id: "INV-001",
+        rule: "All transactions must be idempotent",
+        category: "architecture",
+        addedDate: new Date().toISOString(),
+      },
+    ]);
+
+    const state = await engine.getState();
+    state.openQuestions = [
+      "Open question: How should we scale multi-region replication in 2027?",
+      "Open question: What caching layer should we evaluate for high throughput?",
+    ];
+    state.nextAction = "Deploy initial migration script to staging environment.";
+    await engine.saveState(state);
+
+    const unconstrained = await engine.bootstrapLayer0({ budgetTokens: 1500 });
+    expect(unconstrained.content).toContain("How should we scale multi-region");
+    expect(unconstrained.content).toContain("All transactions must be idempotent");
+    expect(unconstrained.content).toContain("Preserve Essential Architecture Goal");
+
+    const budget = unconstrained.tokenCount - 25;
+    const constrained = await engine.bootstrapLayer0({ budgetTokens: budget });
+    expect(constrained.tokenCount).toBeLessThanOrEqual(budget);
+    expect(constrained.truncated).toBe(true);
+    expect(constrained.content).toContain("Preserve Essential Architecture Goal");
+    expect(constrained.content).toContain("All transactions must be idempotent");
+    expect(constrained.content).toContain("Deploy initial migration script");
+    expect(constrained.content).not.toContain("How should we scale multi-region");
+  });
+
   test("buildOmpPiExtensionCode includes Layer 0 systemPrompt injection and pre-compaction hooks", () => {
     const code = buildOmpPiExtensionCode("/opt/mex");
     expect(code).toContain("<mex_layer_0>");

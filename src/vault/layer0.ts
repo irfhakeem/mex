@@ -41,31 +41,33 @@ export function assembleLayer0(
 
   // 2. Progressive truncation of lowest priority sections in ProjectState
   let currentState: ProjectState | null = null;
+  let stateCopy: ProjectState | null = null;
   try {
     if (stateMarkdown.trim()) {
       currentState = parseStateMarkdown(stateMarkdown);
+      stateCopy = { ...currentState };
     }
   } catch {
     currentState = null;
+    stateCopy = null;
   }
 
-  if (currentState) {
-    const stateCopy: ProjectState = { ...currentState };
+  if (currentState && stateCopy) {
     const drops = [
       () => {
-        stateCopy.openQuestions = [];
+        stateCopy!.openQuestions = [];
       },
       () => {
-        stateCopy.milestones = [];
+        stateCopy!.milestones = [];
       },
       () => {
-        stateCopy.inFlight = [];
+        stateCopy!.inFlight = [];
       },
       () => {
-        stateCopy.blockers = [];
+        stateCopy!.blockers = [];
       },
       () => {
-        stateCopy.nonGoals = [];
+        stateCopy!.nonGoals = [];
       },
     ];
 
@@ -85,11 +87,14 @@ export function assembleLayer0(
   const suffix = `\n\n${LAYER_0_TRUNCATION_MARKER}\n${LAYER_0_END_TAG}`;
   const availableChars = Math.max(0, maxChars - prefix.length - suffix.length);
 
-  const combinedRaw = [stateMarkdown.trim(), invariantsMarkdown.trim()]
+  const baseState =
+    stateCopy && currentState
+      ? serializeStateMarkdown(stateCopy)
+      : stateMarkdown.trim();
+  const combinedRaw = [baseState, invariantsMarkdown.trim()]
     .filter(Boolean)
     .join("\n\n");
   const truncatedBody = combinedRaw.slice(0, availableChars);
-
   const content = `${prefix}${truncatedBody}${suffix}`;
   return {
     content,
