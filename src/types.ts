@@ -135,6 +135,8 @@ export interface KnowledgeChunk {
   decisionId?: string;
   embedText?: string;
   paths?: string[];
+  packages?: string[];
+  tokenCount?: number;
   supersedes?: string[];
   embeddingModel?: string;
   embedTextVersion?: number;

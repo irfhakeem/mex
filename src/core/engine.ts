@@ -23,6 +23,7 @@ import type {
 } from "../types";
 import {
   chunkDecisionRecord,
+  chunkOversizedText,
   chunkSessionMarkdown,
   deterministicUuid,
   sha256Hex,
@@ -377,80 +378,108 @@ export class MexEngine {
       enrichedInput.user_prompt &&
       enrichedInput.user_prompt.trim().length > 0
     ) {
-      const promptContent = enrichedInput.user_prompt.trim().slice(0, 4000);
-      const contextualText = `${headerPrefix}\nSection: User Prompt & Context\n\n${promptContent}`;
-      const promptChunk: KnowledgeChunk = {
-        id: deterministicUuid(
-          `${node.meta.project}:${node.meta.session_id}:prompt`
-        ),
-        projectId: node.meta.project,
-        sessionId: node.meta.session_id,
-        filePath: node.filePath,
-        title: node.meta.title,
-        heading: "User Prompt & Context",
-        date: node.meta.date,
-        tags: [...node.meta.tags, "prompt"],
-        wikilinks: ["[[00-INDEX]]"],
-        content: promptContent,
-        contextualText,
-        embedText: contextualText,
-        contentHash: computeContentHash(
-          this.embedder.model || "default",
-          1,
-          contextualText
-        ),
-        embeddingModel: this.embedder.model,
-        embedTextVersion: 1,
-        pointType: "prompt_chunk",
-        status: "none",
-        paths: [],
-        supersedes: [],
-        origin: "agent",
-        confidence: 1.0,
-      };
-      chunks.push(promptChunk);
-      deepStore[promptChunk.id] = promptChunk;
-      deepChanged = true;
+      const promptText = enrichedInput.user_prompt.trim();
+      const promptSubChunks = chunkOversizedText(promptText, {
+        maxTokens: 1000,
+        overlapTokens: 100,
+      });
+      for (const sub of promptSubChunks) {
+        const contextualText = `${headerPrefix}\nSection: User Prompt & Context\n\n${sub.text}`;
+        const promptChunkId =
+          promptSubChunks.length === 1
+            ? deterministicUuid(
+                `${node.meta.project}:${node.meta.session_id}:prompt`
+              )
+            : deterministicUuid(
+                `${node.meta.project}:${node.meta.session_id}:prompt:${sub.subIndex}`
+              );
+        const promptChunk: KnowledgeChunk = {
+          id: promptChunkId,
+          projectId: node.meta.project,
+          sessionId: node.meta.session_id,
+          filePath: node.filePath,
+          title: node.meta.title,
+          heading: "User Prompt & Context",
+          date: node.meta.date,
+          tags: [...node.meta.tags, "prompt"],
+          wikilinks: ["[[00-INDEX]]"],
+          content: sub.text,
+          contextualText,
+          embedText: contextualText,
+          contentHash: computeContentHash(
+            this.embedder.model || "default",
+            1,
+            contextualText
+          ),
+          embeddingModel: this.embedder.model,
+          embedTextVersion: 1,
+          pointType: "prompt_chunk",
+          status: "none",
+          paths: [],
+          packages: [],
+          tokenCount: sub.tokenCount,
+          supersedes: [],
+          origin: "agent",
+          confidence: 1.0,
+        };
+        chunks.push(promptChunk);
+        deepStore[promptChunk.id] = promptChunk;
+        deepChanged = true;
+      }
     }
 
     if (
       enrichedInput.plan_detail &&
       enrichedInput.plan_detail.trim().length > 0
     ) {
-      const planContent = enrichedInput.plan_detail.trim().slice(0, 4000);
-      const contextualText = `${headerPrefix}\nSection: Implementation Plan & Architecture Approach\n\n${planContent}`;
-      const planChunk: KnowledgeChunk = {
-        id: deterministicUuid(
-          `${node.meta.project}:${node.meta.session_id}:plan`
-        ),
-        projectId: node.meta.project,
-        sessionId: node.meta.session_id,
-        filePath: node.filePath,
-        title: node.meta.title,
-        heading: "Implementation Plan & Architecture Approach",
-        date: node.meta.date,
-        tags: [...node.meta.tags, "plan"],
-        wikilinks: ["[[00-INDEX]]", "[[decisions]]"],
-        content: planContent,
-        contextualText,
-        embedText: contextualText,
-        contentHash: computeContentHash(
-          this.embedder.model || "default",
-          1,
-          contextualText
-        ),
-        embeddingModel: this.embedder.model,
-        embedTextVersion: 1,
-        pointType: "plan_chunk",
-        status: "none",
-        paths: [],
-        supersedes: [],
-        origin: "agent",
-        confidence: 1.0,
-      };
-      chunks.push(planChunk);
-      deepStore[planChunk.id] = planChunk;
-      deepChanged = true;
+      const planText = enrichedInput.plan_detail.trim();
+      const planSubChunks = chunkOversizedText(planText, {
+        maxTokens: 1000,
+        overlapTokens: 100,
+      });
+      for (const sub of planSubChunks) {
+        const contextualText = `${headerPrefix}\nSection: Implementation Plan & Architecture Approach\n\n${sub.text}`;
+        const planChunkId =
+          planSubChunks.length === 1
+            ? deterministicUuid(
+                `${node.meta.project}:${node.meta.session_id}:plan`
+              )
+            : deterministicUuid(
+                `${node.meta.project}:${node.meta.session_id}:plan:${sub.subIndex}`
+              );
+        const planChunk: KnowledgeChunk = {
+          id: planChunkId,
+          projectId: node.meta.project,
+          sessionId: node.meta.session_id,
+          filePath: node.filePath,
+          title: node.meta.title,
+          heading: "Implementation Plan & Architecture Approach",
+          date: node.meta.date,
+          tags: [...node.meta.tags, "plan"],
+          wikilinks: ["[[00-INDEX]]", "[[decisions]]"],
+          content: sub.text,
+          contextualText,
+          embedText: contextualText,
+          contentHash: computeContentHash(
+            this.embedder.model || "default",
+            1,
+            contextualText
+          ),
+          embeddingModel: this.embedder.model,
+          embedTextVersion: 1,
+          pointType: "plan_chunk",
+          status: "none",
+          paths: [],
+          packages: [],
+          tokenCount: sub.tokenCount,
+          supersedes: [],
+          origin: "agent",
+          confidence: 1.0,
+        };
+        chunks.push(planChunk);
+        deepStore[planChunk.id] = planChunk;
+        deepChanged = true;
+      }
     }
 
     if (deepChanged) {
