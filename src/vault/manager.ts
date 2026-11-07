@@ -20,6 +20,7 @@ export class VaultManager {
   readonly stateManager: StateManager;
   readonly decisionsDir: string;
   readonly decisionManager: DecisionManager;
+  readonly eventsDir: string;
 
   constructor(
     readonly cwd: string,
@@ -33,6 +34,7 @@ export class VaultManager {
     this.stateManager = new StateManager(this.vaultDir, this.projectId);
     this.decisionsDir = path.join(this.vaultDir, "decisions");
     this.decisionManager = new DecisionManager(this.vaultDir);
+    this.eventsDir = path.join(this.vaultDir, "events");
   }
 
   async initVault(
@@ -40,10 +42,12 @@ export class VaultManager {
   ): Promise<{ vaultPath: string; indexPath: string }> {
     fs.mkdirSync(this.sessionsDir, { recursive: true });
     fs.mkdirSync(this.decisionsDir, { recursive: true });
+    fs.mkdirSync(this.eventsDir, { recursive: true });
 
     if (!fs.existsSync(this.decisionsPath)) {
       const decisionsMd = [
         "---",
+        "schema_version: 2",
         `project: ${JSON.stringify(this.projectId)}`,
         `type: "architecture-decisions"`,
         `hub: "[[00-INDEX]]"`,
@@ -70,7 +74,7 @@ export class VaultManager {
 
     if (!fs.existsSync(this.statePath)) {
       const initialState: ProjectState = {
-        schema: 1,
+        schema: 2,
         projectId: this.projectId,
         updated: new Date().toISOString(),
         updatedBy: "init",
@@ -198,6 +202,7 @@ export class VaultManager {
 
     return [
       "---",
+      "schema_version: 2",
       `project: ${JSON.stringify(this.projectId)}`,
       `latest_session: ${JSON.stringify(latestSessionLink)}`,
       `updated_at: ${JSON.stringify(new Date().toISOString())}`,

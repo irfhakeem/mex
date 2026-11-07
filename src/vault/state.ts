@@ -8,6 +8,7 @@ export function serializeStateMarkdown(state: ProjectState): string {
   const frontmatterLines = [
     "---",
     `schema: ${state.schema}`,
+    `schema_version: ${state.schema}`,
     `projectId: ${state.projectId}`,
     `updated: ${state.updated}`,
     `updatedBy: ${state.updatedBy}`,
@@ -127,7 +128,7 @@ export function parseStateMarkdown(raw: string): ProjectState {
   const { data, body } = parseFrontmatter(raw);
   const sections = parseSections(body);
 
-  const schema = Number(data.schema || 1);
+  const schema = Number(data.schema || data.schema_version || 1);
   const projectId = data.projectId || data.project_id || "";
   const updated = data.updated || new Date().toISOString();
   const updatedBy = data.updatedBy || data.updated_by || "system";

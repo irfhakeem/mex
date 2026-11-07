@@ -6,6 +6,7 @@ export function serializeSessionMarkdown(
 ): string {
   const lines = [
     "---",
+    "schema_version: 2",
     `project: ${JSON.stringify(meta.project)}`,
     `session_id: ${JSON.stringify(meta.session_id)}`,
     `title: ${JSON.stringify(meta.title)}`,

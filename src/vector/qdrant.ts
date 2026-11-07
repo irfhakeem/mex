@@ -137,7 +137,33 @@ export class QdrantVectorStore implements VectorStorePort {
 
   async ensurePayloadIndexes(): Promise<void> {
     const fields = ["project_id", "type", "status", "tags", "paths", "date"];
+    let existingIndexes: Set<string> | null = null;
+    try {
+      const getRes = await this.fetchFn(
+        `${this.baseUrl}/collections/${this.collection}`,
+        {
+          method: "GET",
+          headers: this.headers(),
+        }
+      );
+      if (getRes.ok) {
+        const info = (await getRes.json()) as {
+          result?: {
+            payload_schema?: Record<string, unknown>;
+          };
+        };
+        if (info.result?.payload_schema) {
+          existingIndexes = new Set(Object.keys(info.result.payload_schema));
+        }
+      }
+    } catch {
+      // ignore check error
+    }
+
     for (const field of fields) {
+      if (existingIndexes && existingIndexes.has(field)) {
+        continue;
+      }
       await this.fetchFn(
         `${this.baseUrl}/collections/${this.collection}/index`,
         {
@@ -151,6 +177,7 @@ export class QdrantVectorStore implements VectorStorePort {
       ).catch(() => {});
     }
   }
+
 
   async upsertChunks(
     chunks: KnowledgeChunk[],
@@ -314,6 +341,11 @@ export class QdrantVectorStore implements VectorStorePort {
       },
     }));
   }
+}
+export async function ensurePayloadIndexes(
+  qdrant: QdrantVectorStore
+): Promise<void> {
+  await qdrant.ensurePayloadIndexes();
 }
 
 function cosineSimilarity(a: number[], b: number[]): number {

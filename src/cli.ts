@@ -25,6 +25,7 @@ import {
 } from "./harness/installer";
 import { createDefaultEngine } from "./mcp";
 import type { CompactInput, EmbeddingProvider } from "./types";
+import { VaultMigrator } from "./vault/migration";
 export async function runCli(
   argv: string[],
   engine: MexEngine = createDefaultEngine()
@@ -53,6 +54,7 @@ export async function runCli(
       "  reindex                      Scan .vault/sessions/ and re-embed modified chunks via SHA-256 cache",
       "  uninstall [options]          Clean and remove MEX from system and/or current project repository",
       "  config [path|show]           Inspect active configuration paths or resolved settings",
+      "  migrate [--dry-run]          Upgrade .vault/ to Schema 2 (STATE.md, decisions/, events/, schema_version 2)",
       "",
       "  --collection <name>          Custom Qdrant collection name (default: mex_<project_id>)",
       "  --provider <name>            Embedding provider: ollama (default) | openai | gemini",
@@ -404,6 +406,64 @@ export async function runCli(
     throw new Error(
       `Unknown config action: ${sub}. Supported: mx config path | mx config show`
     );
+  }
+  if (cmd === "migrate") {
+    const dryRun = rest.includes("--dry-run");
+    const cwd = engine.vault?.cwd || process.cwd();
+    const migrator = new VaultMigrator(cwd);
+    const check = await migrator.checkMigrationNeeded();
+
+    if (!check.needed) {
+      const payload = {
+        needed: false,
+        currentVersion: check.currentVersion,
+        targetVersion: check.targetVersion,
+        migratedFiles: [],
+        actions: [],
+      };
+      return isJson
+        ? JSON.stringify(payload, null, 2)
+        : "✔ Vault is already up to date (Schema 2). No migration needed.";
+    }
+
+    const res = await migrator.migrate({ dryRun });
+    const payload = {
+      needed: true,
+      dryRun,
+      currentVersion: check.currentVersion,
+      targetVersion: check.targetVersion,
+      migratedFiles: res.migratedFiles,
+      actions: res.actions,
+    };
+
+    if (isJson) {
+      return JSON.stringify(payload, null, 2);
+    }
+
+    if (dryRun) {
+      const lines = [
+        "[Dry run] Vault migration to Schema 2 planned:",
+        "  • Actions:",
+        ...res.actions.map((a) => `    - ${a}`),
+      ];
+      if (res.migratedFiles.length > 0) {
+        lines.push("  • Planned files:");
+        lines.push(...res.migratedFiles.map((f) => `    - ${f}`));
+      }
+      lines.push("", "Run `mx migrate` without --dry-run to apply changes.");
+      return lines.join("\n");
+    }
+
+    const lines = [
+      "✔ Vault migration to Schema 2 completed successfully:",
+      "  • Actions:",
+      ...res.actions.map((a) => `    - ${a}`),
+    ];
+    if (res.migratedFiles.length > 0) {
+      lines.push("  • Migrated files:");
+      lines.push(...res.migratedFiles.map((f) => `    - ${f}`));
+    }
+    return lines.join("\n");
   }
 
   throw new Error(`Unknown command: ${cmd}`);

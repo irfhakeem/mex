@@ -164,7 +164,8 @@ function extractListItems(text: string | undefined): string[] {
 export function serializeDecisionMarkdown(record: DecisionRecord): string {
   const frontmatterLines = [
     "---",
-    `schema: ${record.schema ?? 1}`,
+    `schema: ${record.schema ?? 2}`,
+    `schema_version: ${record.schema ?? 2}`,
     `decisionId: ${JSON.stringify(record.decisionId)}`,
     `title: ${JSON.stringify(record.title)}`,
     `status: ${JSON.stringify(record.status)}`,
@@ -238,7 +239,7 @@ export function parseDecisionMarkdown(raw: string): DecisionRecord {
       ? originVal
       : "agent";
   return {
-    schema: Number(data.schema || 1),
+    schema: Number(data.schema || data.schema_version || 1),
     decisionId: String(data.decisionId || data.decision_id || data.id || ""),
     title,
     status,
@@ -332,7 +333,7 @@ export class DecisionManager {
 
   async addDecision(input: Omit<DecisionRecord, "schema">): Promise<DecisionRecord> {
     const record: DecisionRecord = {
-      schema: 1,
+      schema: 2,
       decisionId: input.decisionId,
       title: input.title,
       status: input.status || "proposed",
