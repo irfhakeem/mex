@@ -24,6 +24,7 @@ import { computeContentHash } from "../vector/embedder";
 import { VaultManager } from "../vault/manager";
 import { DecisionManager } from "../vault/decisions";
 import { InvariantsManager } from "../vault/invariants";
+import { EventLogManager } from "../vault/events";
 
 export interface MexEngineDeps {
   cwd: string;
@@ -56,6 +57,10 @@ export class MexEngine {
   get invariantsManager(): InvariantsManager {
     return this.vault.invariantsManager;
   }
+  get eventLogManager(): EventLogManager {
+    return this.vault.eventLogManager;
+  }
+
 
   private loadHashCache(): Record<string, string> {
     if (!fs.existsSync(this.cachePath)) return {};
@@ -243,6 +248,46 @@ export class MexEngine {
             ...buildAutoCompactInput({ cwd: this.vault.cwd }),
             ...input,
           };
+    // Consolidate mid-session write-ahead events if present
+    const requestedSessionId = input?.sessionId || input?.session_id;
+    let targetSessionId = requestedSessionId;
+    if (!targetSessionId) {
+      const existing = await this.vault.listSessionNodes();
+      const seqNum = String(existing.length + 1).padStart(2, "0");
+      const datePrefix = (now || new Date()).toISOString().slice(0, 10);
+      const computedLong = `${datePrefix}-s${seqNum}`;
+      const computedShort = `s${seqNum}`;
+
+      const longEvents = await this.vault.eventLogManager.getEvents(computedLong);
+      if (longEvents.length > 0) {
+        targetSessionId = computedLong;
+      } else {
+        const shortEvents = await this.vault.eventLogManager.getEvents(computedShort);
+        if (shortEvents.length > 0) {
+          targetSessionId = computedShort;
+        } else {
+          const allEvents = await this.vault.eventLogManager.getEvents();
+          if (allEvents.length > 0) {
+            targetSessionId = allEvents[allEvents.length - 1].sessionId;
+          }
+        }
+      }
+    }
+
+    if (targetSessionId) {
+      const consolidated = await this.vault.eventLogManager.consolidateEvents(targetSessionId);
+      if (consolidated.newDecisions.length > 0) {
+        const existingDecisions = baseInput.decisions || [];
+        for (const dec of consolidated.newDecisions) {
+          const decSummary = `${dec.decisionId}: ${dec.title} — ${dec.decision}`;
+          if (!existingDecisions.some((d) => d.includes(dec.decisionId))) {
+            existingDecisions.push(decSummary);
+          }
+        }
+        baseInput.decisions = existingDecisions;
+      }
+    }
+
 
     // Discover semantic related sessions from prior vector knowledge
     const queryText = `${baseInput.title} ${baseInput.summary} ${(baseInput.decisions || []).join(" ")}`;

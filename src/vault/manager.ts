@@ -15,6 +15,8 @@ import {
   serializeInvariantsMarkdown,
   type InvariantRule,
 } from "./invariants";
+import { EventLogManager } from "./events";
+import type { DecisionRecord, MexEvent } from "../types";
 export class VaultManager {
   readonly vaultDir: string;
   readonly sessionsDir: string;
@@ -27,6 +29,7 @@ export class VaultManager {
   readonly invariantsPath: string;
   readonly invariantsManager: InvariantsManager;
   readonly eventsDir: string;
+  readonly eventLogManager: EventLogManager;
   constructor(
     readonly cwd: string,
     readonly projectId: string
@@ -42,6 +45,7 @@ export class VaultManager {
     this.invariantsPath = path.join(this.vaultDir, "INVARIANTS.md");
     this.invariantsManager = new InvariantsManager(this.vaultDir);
     this.eventsDir = path.join(this.vaultDir, "events");
+    this.eventLogManager = new EventLogManager(this.vaultDir, this.projectId);
   }
   async initVault(
     projectGoal: string = "Maintain project knowledge and prevent context rot."
@@ -435,5 +439,22 @@ export class VaultManager {
 
   async saveInvariants(rules: InvariantRule[]): Promise<void> {
     return this.invariantsManager.saveInvariants(rules);
+  }
+
+  async appendEvent(
+    event: Omit<MexEvent, "eventId" | "ts"> & { eventId?: string; ts?: string }
+  ): Promise<MexEvent> {
+    return this.eventLogManager.appendEvent(event);
+  }
+
+  async getEvents(sessionId?: string): Promise<MexEvent[]> {
+    return this.eventLogManager.getEvents(sessionId);
+  }
+
+  async consolidateEvents(sessionId: string): Promise<{
+    stateUpdates: Partial<ProjectState>;
+    newDecisions: DecisionRecord[];
+  }> {
+    return this.eventLogManager.consolidateEvents(sessionId);
   }
 }

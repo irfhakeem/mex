@@ -3,6 +3,25 @@ export type EmbeddingMode = "local" | "online";
 export type SessionStatus = "completed" | "in-progress" | "blocked";
 export type HarnessTarget = "omp" | "pi" | "claude" | "antigravity";
 
+export type MexEventType =
+  | "decision_proposed"
+  | "decision_recorded"
+  | "decision_superseded"
+  | "task_updated"
+  | "gotcha_added"
+  | "next_action_set"
+  | "evidence_attached"
+  | "invariant_proposed";
+
+export interface MexEvent {
+  eventId: string;
+  ts: string;
+  sessionId: string;
+  agent: string;
+  type: MexEventType;
+  data: Record<string, unknown>;
+}
+
 export interface MexConfig {
   projectId: string;
   cwd: string;
@@ -53,6 +72,8 @@ export interface CompactInput {
   status?: SessionStatus;
   user_prompt?: string;
   plan_detail?: string;
+  sessionId?: string;
+  session_id?: string;
 }
 
 export interface SessionNode {
