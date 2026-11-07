@@ -129,6 +129,50 @@ describe("Path-Scoped Recall", () => {
     expect(res.hits[0].chunk.content).toContain("SQLite locked error");
   });
 
+  test("retrieves matching gotchas from session nodes", async () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "mex-session-gotcha-"));
+    const engine = new MexEngine({
+      cwd: tmp,
+      projectId: "sess-gotcha-proj",
+      embedder: new DeterministicMockEmbedder(64),
+      vectorStore: new InMemoryVectorStore(),
+    });
+
+    await engine.init("Session Gotcha Test");
+
+    const sessionMd = `---
+project: "sess-gotcha-proj"
+session_id: "2026-11-08-s01"
+title: "Worker Setup"
+date: "2026-11-08T10:00:00.000Z"
+status: "completed"
+tags: ["worker"]
+files_touched: ["src/worker/queue.ts"]
+prev_session: "none"
+hub: "[[00-INDEX]]"
+---
+
+# Session 01: Worker Setup
+
+## Summary
+Setup worker queue.
+
+## Gotchas
+Redis connection hung on unhandled SIGTERM in worker queue.
+`;
+
+    fs.writeFileSync(
+      path.join(engine.vault.sessionsDir, "2026-11-08-s01-worker-setup.md"),
+      sessionMd,
+      "utf8"
+    );
+
+    const res = await engine.recallByPaths(["src/worker/queue.ts"]);
+    expect(res.hits.length).toBe(1);
+    expect(res.hits[0].chunk.pointType).toBe("gotcha");
+    expect(res.hits[0].chunk.content).toContain("Redis connection hung on unhandled SIGTERM");
+  });
+
   test("session deduplication suppresses items already returned unless force is true", async () => {
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "mex-path-dedup-"));
     const engine = new MexEngine({

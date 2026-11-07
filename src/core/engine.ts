@@ -657,7 +657,7 @@ export class MexEngine {
     const sessionNodes = await this.vault.listSessionNodes();
     const matchingSessionGotchas: KnowledgeChunk[] = [];
     for (const node of sessionNodes) {
-      const chunks = chunkSessionMarkdown(node.meta, node.content, node.filePath);
+      const chunks = chunkSessionMarkdown(node.meta, node.body, node.filePath);
       for (const c of chunks) {
         if (
           c.pointType === "gotcha" &&
@@ -755,7 +755,7 @@ export class MexEngine {
         break;
       }
       if (selectedHits.length === 0 && itemTokens > budgetTokens) {
-        const maxChars = budgetTokens * 4;
+        const maxChars = Math.max(0, budgetTokens * 4 - 1);
         c.hit.chunk.content = c.hit.chunk.content.slice(0, maxChars) + "…";
         c.hit.chunk.contextualText = (c.hit.chunk.contextualText || "").slice(0, maxChars) + "…";
         totalTokens = estimateTokens(c.hit.chunk.contextualText || c.hit.chunk.content);
