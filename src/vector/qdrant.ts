@@ -341,6 +341,76 @@ export class QdrantVectorStore implements VectorStorePort {
       },
     }));
   }
+
+  async scroll(
+    projectId: string,
+    limit: number = 100,
+    tags?: string[]
+  ): Promise<KnowledgeChunk[]> {
+    const mustFilters: unknown[] = [
+      { key: "project_id", match: { value: projectId } },
+    ];
+    if (tags && tags.length > 0) {
+      for (const tag of tags) {
+        mustFilters.push({ key: "tags", match: { value: tag } });
+      }
+    }
+
+    const res = await this.fetchFn(
+      `${this.baseUrl}/collections/${this.collection}/points/scroll`,
+      {
+        method: "POST",
+        headers: this.headers(),
+        body: JSON.stringify({
+          limit,
+          with_payload: true,
+          filter: { must: mustFilters },
+        }),
+      }
+    );
+
+    if (!res.ok) {
+      const errText = await res.text();
+      throw new Error(`Qdrant scroll failed (HTTP ${res.status}): ${errText}`);
+    }
+
+    const json = (await res.json()) as {
+      result?: {
+        points?: Array<{
+          id: string;
+          payload: FullPointPayload;
+        }>;
+      };
+    };
+
+    const points = json.result?.points || [];
+    return points.map((hit) => ({
+      id: String(hit.id),
+      projectId: hit.payload.project_id,
+      sessionId: hit.payload.session_id,
+      filePath: hit.payload.source_path || hit.payload.file_path || "",
+      title: hit.payload.title,
+      heading: hit.payload.heading || "",
+      date: hit.payload.date,
+      tags: hit.payload.tags || [],
+      wikilinks: hit.payload.wikilinks || [],
+      content: hit.payload.content,
+      contextualText: hit.payload.contextual_text || hit.payload.content,
+      embedText: hit.payload.contextual_text || hit.payload.content,
+      contentHash: hit.payload.content_hash,
+      pointType: hit.payload.type,
+      status: hit.payload.status,
+      decisionId: hit.payload.decision_id,
+      paths: hit.payload.paths || [],
+      supersedes: hit.payload.supersedes || [],
+      origin: hit.payload.origin,
+      confidence: hit.payload.confidence,
+      rationale: hit.payload.rationale,
+      rejectedAlternatives: hit.payload.rejected_alternatives,
+      embeddingModel: hit.payload.embedding_model,
+      embedTextVersion: hit.payload.embed_text_version,
+    }));
+  }
 }
 export async function ensurePayloadIndexes(
   qdrant: QdrantVectorStore
@@ -534,5 +604,26 @@ export class InMemoryVectorStore implements VectorStorePort {
       });
     }
     return results.sort((a, b) => b.score - a.score).slice(0, limit);
+  }
+
+  async scroll(
+    projectId: string,
+    limit: number = 100,
+    tags?: string[]
+  ): Promise<KnowledgeChunk[]> {
+    const results: KnowledgeChunk[] = [];
+    for (const { chunk } of this.points.values()) {
+      if (chunk.projectId !== projectId) continue;
+      if (
+        tags &&
+        tags.length > 0 &&
+        !tags.every((t) => chunk.tags?.includes(t))
+      ) {
+        continue;
+      }
+      results.push(chunk);
+      if (results.length >= limit) break;
+    }
+    return results;
   }
 }

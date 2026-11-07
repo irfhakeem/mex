@@ -33,6 +33,12 @@ import { DecisionManager } from "../vault/decisions";
 import { InvariantsManager } from "../vault/invariants";
 import { EventLogManager } from "../vault/events";
 import { estimateTokens } from "../vault/layer0";
+import {
+  boostExactIdentifiers,
+  computeBm25Score,
+  reciprocalRankFusion,
+  tokenizeForBm25,
+} from "../vector/hybrid";
 
 export function normalizePath(p: string): string {
   return p
@@ -532,38 +538,145 @@ export class MexEngine {
 
   async recall(query: RecallQuery): Promise<RecallResult> {
     const limit = query.limit ?? 5;
+    const isHybrid = query.hybrid !== false;
+
     await this.vectorStore.ensureCollection(
       this.embedder.dimensions,
       this.embedder.model
     );
     const [queryVector] = await this.embedder.embedBatch([query.query], "query");
-    const rawHits = await this.vectorStore.search(
+
+    if (!isHybrid) {
+      const rawHits = await this.vectorStore.search(
+        this.projectId,
+        queryVector,
+        limit,
+        query.tags
+      );
+
+      const hits: RecallHit[] = [];
+      for (const raw of rawHits) {
+        const neighborSummaries: Record<string, string> = {};
+        for (const link of raw.chunk.wikilinks || []) {
+          const summary = await this.vault.readNodeSummary(link);
+          if (summary) {
+            neighborSummaries[link] = summary;
+          }
+        }
+        hits.push({
+          score: raw.score,
+          chunk: raw.chunk,
+          neighborSummaries,
+          decisionId: raw.chunk.decisionId,
+        });
+      }
+
+      return {
+        projectId: this.projectId,
+        query: query.query,
+        hits,
+      };
+    }
+
+    // Hybrid Search:
+    // 1. Dense retrieval (oversample candidate pool)
+    const candidateLimit = Math.max(limit * 4, 30);
+    const rawDenseHits = await this.vectorStore.search(
       this.projectId,
       queryVector,
-      limit,
+      candidateLimit,
       query.tags
     );
 
-    const hits: RecallHit[] = [];
-    for (const raw of rawHits) {
-      const neighborSummaries: Record<string, string> = {};
-      for (const link of raw.chunk.wikilinks) {
+    const denseHits: RecallHit[] = rawDenseHits.map((raw) => ({
+      score: raw.score,
+      chunk: raw.chunk,
+      neighborSummaries: {},
+      decisionId: raw.chunk.decisionId,
+    }));
+
+    // 2. Sparse retrieval (BM25 keyword search across candidates)
+    const candidateChunks = new Map<string, KnowledgeChunk>();
+    for (const h of denseHits) {
+      candidateChunks.set(h.chunk.id, h.chunk);
+    }
+
+    if (typeof this.vectorStore.scroll === "function") {
+      try {
+        const scrolled = await this.vectorStore.scroll(
+          this.projectId,
+          100,
+          query.tags
+        );
+        for (const c of scrolled) {
+          candidateChunks.set(c.id, c);
+        }
+      } catch {
+        // Fallback to dense hits if scroll is unavailable/fails
+      }
+    }
+
+    const queryTokens = tokenizeForBm25(query.query);
+    const allChunks = Array.from(candidateChunks.values());
+    const tokenizedDocs = allChunks.map((c) => {
+      const fullText = [
+        c.title,
+        c.heading,
+        c.decisionId,
+        ...(c.tags || []),
+        ...(c.paths || []),
+        c.content,
+      ]
+        .filter(Boolean)
+        .join(" ");
+      return { chunk: c, tokens: tokenizeForBm25(fullText) };
+    });
+
+    const avgDocLength =
+      tokenizedDocs.length > 0
+        ? tokenizedDocs.reduce((acc, d) => acc + d.tokens.length, 0) /
+          tokenizedDocs.length
+        : 50;
+
+    const scoredSparse: Array<{ chunk: KnowledgeChunk; score: number }> = [];
+    for (const doc of tokenizedDocs) {
+      const bm25Score = computeBm25Score(queryTokens, doc.tokens, avgDocLength);
+      if (bm25Score > 0) {
+        scoredSparse.push({ chunk: doc.chunk, score: bm25Score });
+      }
+    }
+
+    scoredSparse.sort((a, b) => b.score - a.score);
+    const sparseHits: RecallHit[] = scoredSparse
+      .slice(0, candidateLimit)
+      .map((s) => ({
+        score: s.score,
+        chunk: s.chunk,
+        neighborSummaries: {},
+        decisionId: s.chunk.decisionId,
+      }));
+
+    // 3. Reciprocal Rank Fusion
+    const fused = reciprocalRankFusion(denseHits, sparseHits);
+
+    // 4. Exact Identifier Match Boosting
+    const boosted = boostExactIdentifiers(query.query, fused);
+
+    // 5. Truncate to limit & populate neighborSummaries
+    const finalHits = boosted.slice(0, limit);
+    for (const hit of finalHits) {
+      for (const link of hit.chunk.wikilinks || []) {
         const summary = await this.vault.readNodeSummary(link);
         if (summary) {
-          neighborSummaries[link] = summary;
+          hit.neighborSummaries[link] = summary;
         }
       }
-      hits.push({
-        score: raw.score,
-        chunk: raw.chunk,
-        neighborSummaries,
-      });
     }
 
     return {
       projectId: this.projectId,
       query: query.query,
-      hits,
+      hits: finalHits,
     };
   }
 

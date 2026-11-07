@@ -245,6 +245,7 @@ export interface RecallQuery {
   query: string;
   tags?: string[];
   limit?: number;
+  hybrid?: boolean;
 }
 
 export interface RecallHit {
@@ -292,4 +293,9 @@ export interface VectorStorePort {
     limit: number,
     tags?: string[]
   ): Promise<Array<{ score: number; chunk: KnowledgeChunk }>>;
+  scroll?(
+    projectId: string,
+    limit?: number,
+    tags?: string[]
+  ): Promise<KnowledgeChunk[]>;
 }

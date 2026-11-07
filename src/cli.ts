@@ -399,6 +399,8 @@ export async function runCli(
     const paths: string[] = [];
     let budgetTokens: number | undefined;
     let force = false;
+    let hybrid: boolean | undefined = undefined;
+    const positional: string[] = [];
 
     for (let i = 0; i < rest.length; i++) {
       const arg = rest[i];
@@ -418,6 +420,12 @@ export async function runCli(
         if (Number.isFinite(val) && val > 0) budgetTokens = val;
       } else if (arg === "--force") {
         force = true;
+      } else if (arg === "--no-hybrid" || arg === "--dense") {
+        hybrid = false;
+      } else if (arg === "--hybrid") {
+        hybrid = true;
+      } else if (!arg.startsWith("-")) {
+        positional.push(arg);
       }
     }
 
@@ -428,9 +436,9 @@ export async function runCli(
         : formatRecallOutput(res, paths.join(", "));
     }
 
-    const query = rest[0] || "";
-    const limit = rest[1] ? Number.parseInt(rest[1], 10) : 5;
-    const res = await engine.recall({ query, limit });
+    const query = positional[0] || "";
+    const limit = positional[1] ? Number.parseInt(positional[1], 10) : 5;
+    const res = await engine.recall({ query, limit, hybrid });
     return isJson ? JSON.stringify(res, null, 2) : formatRecallOutput(res, query);
   }
 
