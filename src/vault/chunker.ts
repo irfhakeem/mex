@@ -29,7 +29,6 @@ export function inferPointType(heading: string): QdrantPointType {
   if (h.includes("invariant")) return "invariant";
   if (h.includes("plan")) return "plan_chunk";
   if (h.includes("prompt")) return "prompt_chunk";
-  if (h.includes("decision")) return "decision";
   return "session_summary";
 }
 
@@ -135,10 +134,12 @@ export function chunkDecisionRecord(
   }
   const embedText = lines.filter(Boolean).join("\n\n");
   const embedTextVersion = 1;
-  const contentHash = `${opts.model}:v${embedTextVersion}:${sha256Hex(embedText)}`;
+  const contentHash = `${opts.model}:v${embedTextVersion}:${decision.status}:${decision.supersededBy || "none"}:${sha256Hex(embedText)}`;
+  const proj = opts.projectId || "default";
+  const id = deterministicUuid(`${proj}:decision:${decision.decisionId}`);
 
   return {
-    id: deterministicUuid(`decision:${decision.decisionId}`),
+    id,
     projectId: opts.projectId ?? "",
     sessionId: decision.sessionId,
     filePath: `.vault/decisions/${getDecisionFilename(decision)}`,

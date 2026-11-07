@@ -75,6 +75,7 @@ describe("Typed Granular Points", () => {
     expect(hit[0].chunk.status).toBe("active");
     expect(hit[0].chunk.decisionId).toBe("D-001");
     expect(hit[0].chunk.paths).toEqual(["src/index.ts"]);
+    expect(hit[0].chunk.tags).toEqual(["arch"]);
 
     const pt = store.getPoint("test-pt-1");
     expect(pt?.payload?.schema_version).toBe(2);
@@ -196,5 +197,88 @@ describe("Typed Granular Points", () => {
     expect(decPoint?.payload?.paths).toEqual(["src/rate-limit.ts"]);
 
     fs.rmSync(tmp, { recursive: true, force: true });
+  });
+
+  test("changing decision status produces a different contentHash to prevent stale vector cache", () => {
+    const baseDecision: DecisionRecord = {
+      schema: 1,
+      decisionId: "D-014",
+      title: "Use official shadcn-vue primitives",
+      status: "active",
+      supersedes: ["D-009"],
+      supersededBy: null,
+      date: "2026-10-28",
+      sessionId: "2026-10-28-s06",
+      tags: ["frontend"],
+      paths: ["src/lib/utils.ts"],
+      symbols: ["cn"],
+      packages: [],
+      confidence: 1.0,
+      origin: "agent",
+      context: "Radix-Vue unstyled components required too much boilerplate.",
+      decision: "Adopt official shadcn-vue primitives.",
+      rationale: "Maintains Radix Vue accessibility with pre-built Tailwind variants.",
+      rejectedAlternatives: [],
+      consequences: "Eliminates unstyled inputs.",
+    };
+
+    const activeChunk = chunkDecisionRecord(baseDecision, { model: "nomic-embed-text", dimensions: 768 });
+    const supersededDecision: DecisionRecord = {
+      ...baseDecision,
+      status: "superseded",
+      supersededBy: "D-025",
+    };
+    const supersededChunk = chunkDecisionRecord(supersededDecision, { model: "nomic-embed-text", dimensions: 768 });
+
+    expect(activeChunk.contentHash).not.toBe(supersededChunk.contentHash);
+    expect(activeChunk.contentHash).toContain(":active:none:");
+    expect(supersededChunk.contentHash).toContain(":superseded:D-025:");
+  });
+
+  test("session markdown with ## Decisions heading defaults to session_summary and does not emit bundled decision point", () => {
+    const meta = {
+      project: "test-proj",
+      session_id: "2026-11-08-s01",
+      title: "Session 1",
+      date: "2026-11-08",
+      prev_session: "none",
+      hub: "[[00-INDEX]]",
+      tags: ["init"],
+      files_touched: ["src/a.ts"],
+      status: "completed" as const,
+    };
+    const body = "## Decisions\n- D-001: Use SQLite\n- D-002: Use Bun\n\n## Summary\nWorked on core setup.";
+    const chunks = chunkSessionMarkdown(meta, body, ".vault/sessions/2026-11-08-s01.md");
+    const decHeadingChunk = chunks.find((c) => c.heading === "Decisions");
+    expect(decHeadingChunk?.pointType).toBe("session_summary");
+    expect(chunks.every((c) => c.pointType !== "decision")).toBe(true);
+  });
+
+  test("chunkDecisionRecord scopes point UUID with project ID to prevent multi-tenant collisions", () => {
+    const decision: DecisionRecord = {
+      schema: 1,
+      decisionId: "D-001",
+      title: "Title",
+      status: "active",
+      supersedes: [],
+      supersededBy: null,
+      date: "2026-11-08",
+      sessionId: "s01",
+      tags: [],
+      paths: [],
+      symbols: [],
+      packages: [],
+      confidence: 1.0,
+      origin: "agent",
+      context: "",
+      decision: "Dec",
+      rationale: "Rat",
+      rejectedAlternatives: [],
+      consequences: "",
+    };
+
+    const chunkA = chunkDecisionRecord(decision, { model: "nomic-embed-text", dimensions: 768, projectId: "project-a" });
+    const chunkB = chunkDecisionRecord(decision, { model: "nomic-embed-text", dimensions: 768, projectId: "project-b" });
+    expect(chunkA.id).not.toBe(chunkB.id);
   });
 });

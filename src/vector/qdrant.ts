@@ -290,6 +290,7 @@ export class InMemoryVectorStore implements VectorStorePort {
         pointType: payload.type,
         status: payload.status,
         decisionId: payload.decision_id,
+        tags: payload.tags || [],
         paths: payload.paths,
         supersedes: payload.supersedes,
         origin: payload.origin,
