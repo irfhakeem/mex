@@ -1,0 +1,313 @@
+# MEX Retrieval Evaluation Golden Set
+# Schema:
+# - id: string
+#   query: string
+#   must_retrieve: string[]      (IDs, filenames, or keywords that must appear in top hits)
+#   must_not_retrieve: string[]  (Superseded IDs or obsolete patterns that must not appear)
+#   answer_contains: string[]    (Key domain terms required in the retrieved context)
+
+# --- DECISIONS ---
+
+- id: Q-001
+  query: "Why did we switch UI component primitives from radix-vue to shadcn-vue?"
+  must_retrieve:
+    - "D-014"
+  must_not_retrieve:
+    - "D-009"
+  answer_contains:
+    - "shadcn-vue"
+
+- id: Q-002
+  query: "What test runner is standardized across the codebase?"
+  must_retrieve:
+    - "D-001"
+  must_not_retrieve:
+    - "jest"
+    - "mocha"
+  answer_contains:
+    - "bun:test"
+
+- id: Q-003
+  query: "What is the default local embedding model used by MEX?"
+  must_retrieve:
+    - "D-002"
+  must_not_retrieve:
+    - "text-embedding-ada-002"
+  answer_contains:
+    - "nomic-embed-text"
+
+- id: Q-004
+  query: "How are runtime events and audit trails logged in the vault?"
+  must_retrieve:
+    - "D-100"
+  must_not_retrieve: []
+  answer_contains:
+    - "JSONL"
+
+- id: Q-005
+  query: "What journaling mode is configured for the SQLite database?"
+  must_retrieve:
+    - "D-042"
+  must_not_retrieve:
+    - "DELETE"
+  answer_contains:
+    - "WAL"
+
+- id: Q-006
+  query: "Which runtime validation library is used for API request schemas?"
+  must_retrieve:
+    - "D-050"
+  must_not_retrieve:
+    - "joi"
+    - "yup"
+  answer_contains:
+    - "Zod"
+
+- id: Q-007
+  query: "Which HTTP server implementation is selected for high performance?"
+  must_retrieve:
+    - "D-020"
+  must_not_retrieve:
+    - "express"
+  answer_contains:
+    - "Bun.serve"
+
+- id: Q-008
+  query: "What is the chosen caching layer for distributed sessions?"
+  must_retrieve:
+    - "D-025"
+  must_not_retrieve:
+    - "memcached"
+  answer_contains:
+    - "Redis"
+
+- id: Q-009
+  query: "What authentication token strategy and TTL are active?"
+  must_retrieve:
+    - "D-101"
+  must_not_retrieve: []
+  answer_contains:
+    - "JWT"
+    - "15-minute"
+
+- id: Q-010
+  query: "Which vector database is used for semantic knowledge chunk retrieval?"
+  must_retrieve:
+    - "D-015"
+  must_not_retrieve:
+    - "chromadb"
+  answer_contains:
+    - "Qdrant"
+
+# --- ARCHITECTURE TRADE-OFFS ---
+
+- id: Q-011
+  query: "How does the dual-mode embedder balance local privacy versus cloud embedding quality?"
+  must_retrieve:
+    - "embedder"
+  must_not_retrieve: []
+  answer_contains:
+    - "ollama"
+    - "openai"
+
+- id: Q-012
+  query: "How does Layer 0 bootstrap fit within token budget limits?"
+  must_retrieve:
+    - "STATE.md"
+    - "INVARIANTS.md"
+  must_not_retrieve: []
+  answer_contains:
+    - "budgetTokens"
+
+- id: Q-013
+  query: "Why does MEX restrict graph link expansion to 1-hop wikilinks instead of deep traversals?"
+  must_retrieve:
+    - "wikilinks"
+  must_not_retrieve: []
+  answer_contains:
+    - "1-hop"
+
+- id: Q-014
+  query: "What are the trade-offs between automatic session compaction and manual commits?"
+  must_retrieve:
+    - "compact"
+  must_not_retrieve: []
+  answer_contains:
+    - "session"
+
+- id: Q-015
+  query: "How does the SHA-256 chunk hash cache prevent redundant vector embeddings during reindexing?"
+  must_retrieve:
+    - "contentHash"
+  must_not_retrieve: []
+  answer_contains:
+    - "cache"
+
+- id: Q-016
+  query: "What is the advantage of path-scoped recall over global semantic vector search?"
+  must_retrieve:
+    - "recallByPaths"
+  must_not_retrieve: []
+  answer_contains:
+    - "paths"
+
+- id: Q-017
+  query: "Why use a write-ahead event log instead of directly modifying markdown decision files?"
+  must_retrieve:
+    - "events"
+  must_not_retrieve: []
+  answer_contains:
+    - "lossless"
+
+- id: Q-018
+  query: "How does the InMemoryVectorStore allow deterministic offline unit tests without external Qdrant services?"
+  must_retrieve:
+    - "InMemoryVectorStore"
+  must_not_retrieve: []
+  answer_contains:
+    - "vectorStore"
+
+- id: Q-019
+  query: "Why does the CLI scaffold harness adapters for multiple AI agent harnesses like OMP, Pi, and Claude?"
+  must_retrieve:
+    - "harness"
+  must_not_retrieve: []
+  answer_contains:
+    - "adapters"
+
+- id: Q-020
+  query: "What trade-offs led to the Schema 2 migration separating decisions and state?"
+  must_retrieve:
+    - "schema_version"
+  must_not_retrieve: []
+  answer_contains:
+    - "migration"
+
+# --- GOTCHAS ---
+
+- id: Q-021
+  query: "Why are non-active decisions excluded by default during path-scoped recall?"
+  must_retrieve:
+    - "status"
+  must_not_retrieve: []
+  answer_contains:
+    - "active"
+
+- id: Q-022
+  query: "What gotcha causes a decision not to be returned on the second call to recallByPaths?"
+  must_retrieve:
+    - "sessionInjectedIds"
+  must_not_retrieve: []
+  answer_contains:
+    - "force"
+
+- id: Q-023
+  query: "What happens when retrieved candidates exceed budgetTokens during recall?"
+  must_retrieve:
+    - "budgetTokens"
+  must_not_retrieve: []
+  answer_contains:
+    - "truncate"
+
+- id: Q-024
+  query: "How does MEX prevent concurrent file write collisions in the session vault?"
+  must_retrieve:
+    - "sessions"
+  must_not_retrieve: []
+  answer_contains:
+    - "write"
+
+- id: Q-025
+  query: "What error occurs if an embedding model with 768 dimensions queries a 1536 dimension Qdrant collection?"
+  must_retrieve:
+    - "dimension"
+  must_not_retrieve: []
+  answer_contains:
+    - "mismatch"
+
+- id: Q-026
+  query: "How does path normalization prevent failure on Windows backslash paths?"
+  must_retrieve:
+    - "normalizePath"
+  must_not_retrieve: []
+  answer_contains:
+    - "slash"
+
+- id: Q-027
+  query: "What gotcha happens when EMBEDDING_API_KEY is missing while provider is openai?"
+  must_retrieve:
+    - "EMBEDDING_API_KEY"
+  must_not_retrieve: []
+  answer_contains:
+    - "missing"
+
+- id: Q-028
+  query: "Why does a session without events not pull events from prior uncompacted sessions?"
+  must_retrieve:
+    - "sessionId"
+  must_not_retrieve: []
+  answer_contains:
+    - "isolate"
+
+- id: Q-029
+  query: "How does invariants category filtering distinguish between gotchas and architectural invariants?"
+  must_retrieve:
+    - "category"
+  must_not_retrieve: []
+  answer_contains:
+    - "gotcha"
+
+- id: Q-030
+  query: "How does cosine similarity handle zero magnitude or unnormalized vectors?"
+  must_retrieve:
+    - "cosineSimilarity"
+  must_not_retrieve: []
+  answer_contains:
+    - "normalize"
+
+# --- SUPERSEDED DECISIONS ---
+
+- id: Q-031
+  query: "What is the active UI library decision that replaced Radix-Vue primitives?"
+  must_retrieve:
+    - "D-014"
+  must_not_retrieve:
+    - "D-009"
+  answer_contains:
+    - "shadcn-vue"
+
+- id: Q-032
+  query: "What modern async engine replaced the legacy sync engine D-200?"
+  must_retrieve:
+    - "D-201"
+  must_not_retrieve:
+    - "D-200"
+  answer_contains:
+    - "async"
+
+- id: Q-033
+  query: "Which architectural decision superseded the initial monolithic structure D-010?"
+  must_retrieve:
+    - "D-011"
+  must_not_retrieve:
+    - "D-010"
+  answer_contains:
+    - "modular"
+
+- id: Q-034
+  query: "Which embedding model replaced the legacy all-MiniLM-L6-v2 embedding model?"
+  must_retrieve:
+    - "D-002"
+  must_not_retrieve:
+    - "all-MiniLM-L6-v2"
+  answer_contains:
+    - "nomic-embed-text"
+
+- id: Q-035
+  query: "Why was proposed Redis pubsub D-020 rejected in favor of local JSONL write-ahead logs?"
+  must_retrieve:
+    - "D-100"
+  must_not_retrieve:
+    - "D-020"
+  answer_contains:
+    - "JSONL"

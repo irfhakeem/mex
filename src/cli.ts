@@ -28,6 +28,7 @@ import type { CompactInput, EmbeddingProvider } from "./types";
 import { VaultMigrator } from "./vault/migration";
 import { StateManager } from "./vault/state";
 import { verifyAllMilestones } from "./vault/evidence";
+import { GoldenEvalRunner, formatEvalSummary } from "./eval/runner";
 export async function runCli(
   argv: string[],
   engine: MexEngine = createDefaultEngine()
@@ -59,6 +60,7 @@ export async function runCli(
       "  config [path|show]           Inspect active configuration paths or resolved settings",
       "  migrate [--dry-run]          Upgrade .vault/ to Schema 2 (STATE.md, decisions/, events/, schema_version 2)",
       "  state verify                 Verify evidence for all milestones in STATE.md",
+      "  eval [options]               Evaluate retrieval against golden set (Recall@5, MRR, Leak Rate)",
       "",
       "  --collection <name>          Custom Qdrant collection name (default: mex_<project_id>)",
       "  --provider <name>            Embedding provider: ollama (default) | openai | gemini",
@@ -568,6 +570,62 @@ export async function runCli(
     ];
     return lines.join("\n");
   }
+  if (cmd === "eval") {
+    const isCi = rest.includes("--ci");
+    const getOpt = (flag: string): string | undefined => {
+      const idx = rest.indexOf(flag);
+      return idx >= 0 && idx + 1 < rest.length ? rest[idx + 1] : undefined;
+    };
+
+    const thresholdRecallStr = getOpt("--threshold-recall");
+    const thresholdMrrStr = getOpt("--threshold-mrr");
+    const thresholdLeakStr = getOpt("--threshold-leak");
+    const fileOpt = getOpt("--file");
+    const limitStr = getOpt("--limit");
+
+    const thresholdRecall =
+      thresholdRecallStr !== undefined ? parseFloat(thresholdRecallStr) : 0.85;
+    const thresholdMrr =
+      thresholdMrrStr !== undefined ? parseFloat(thresholdMrrStr) : 0.7;
+    const thresholdLeak =
+      thresholdLeakStr !== undefined ? parseFloat(thresholdLeakStr) : 0.0;
+    const limit = limitStr !== undefined ? parseInt(limitStr, 10) : 5;
+
+    const positionalFile = rest.find(
+      (arg) =>
+        !arg.startsWith("--") &&
+        (arg.endsWith(".yaml") || arg.endsWith(".yml"))
+    );
+    const cwd = engine.vault?.cwd || process.cwd();
+    let goldenPath =
+      fileOpt || positionalFile || path.join(cwd, "eval", "golden.yaml");
+    if (!path.isAbsolute(goldenPath) && !fs.existsSync(goldenPath)) {
+      goldenPath = path.resolve(cwd, goldenPath);
+    }
+
+    const runner = new GoldenEvalRunner();
+    const result = await runner.runEval(goldenPath, engine, {
+      thresholdRecall,
+      thresholdMrr,
+      thresholdLeak,
+      limit,
+      ci: isCi,
+    });
+
+    if (isCi && !result.passed) {
+      process.exitCode = 1;
+    }
+
+    if (isJson) {
+      return JSON.stringify(result, null, 2);
+    }
+
+    return formatEvalSummary(result, {
+      thresholdRecall,
+      thresholdMrr,
+      thresholdLeak,
+    });
+  }
 
   throw new Error(`Unknown command: ${cmd}`);
 }
@@ -576,6 +634,9 @@ if (import.meta.main) {
   runCli(process.argv.slice(2))
     .then((out) => {
       console.log(out);
+      if (process.exitCode) {
+        process.exit(process.exitCode);
+      }
     })
     .catch((err) => {
       console.error(err instanceof Error ? err.message : String(err));
