@@ -131,7 +131,13 @@ export function parseGoldenYaml(content: string): GoldenCase[] {
     const isNewItem = /^\s*-\s+/.test(lineWithoutComment);
     const indent = lineWithoutComment.search(/\S/);
 
-    if (isNewItem && (indent === 0 || (currentCase === null && indent <= 2))) {
+    const isCaseItem =
+      isNewItem &&
+      (indent === 0 ||
+        /^\s*-\s+id\s*:/.test(lineWithoutComment) ||
+        (indent <= 2 && !currentListKey));
+
+    if (isCaseItem) {
       if (currentCase && currentCase.id) {
         cases.push(normalizeGoldenCase(currentCase));
       }
@@ -213,7 +219,6 @@ export function matchesHit(hit: RecallHit, target: string): boolean {
   if (hit.chunk?.tags?.some((t) => t.toLowerCase() === norm)) return true;
   if (hit.chunk?.wikilinks?.some((w) => w.toLowerCase() === norm)) return true;
   if (hit.chunk?.content?.toLowerCase().includes(norm)) return true;
-  if (hit.chunk?.supersedes?.some((s) => s.toLowerCase() === norm)) return true;
   return false;
 }
 
@@ -334,7 +339,7 @@ export class GoldenEvalRunner {
       const targets =
         c.must_retrieve.length > 0 ? c.must_retrieve : c.answer_contains;
 
-      const caseRecall = calculateRecallAtK(hits, targets);
+      const caseRecall = calculateRecallAtK(hits.slice(0, 5), targets);
       const rr = calculateReciprocalRank(hits, targets);
       const leaked = checkSupersededLeak(hits, c.must_not_retrieve);
 

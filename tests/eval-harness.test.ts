@@ -103,6 +103,34 @@ describe("Golden Eval Harness", () => {
     expect(parsed[1].must_not_retrieve).toEqual(["D-200"]);
     expect(parsed[1].answer_contains).toEqual(["async engine"]);
   });
+  test("parses 2-space indented YAML with multiple elements", () => {
+    const yaml = `
+  - id: Q-IND-1
+    query: query one
+    must_retrieve:
+      - D-001
+    must_not_retrieve: []
+    answer_contains:
+      - item1
+  - id: Q-IND-2
+    query: query two
+    must_retrieve:
+      - D-002
+    must_not_retrieve: []
+    answer_contains:
+      - item2
+  - id: Q-IND-3
+    query: query three
+    must_retrieve: [D-003]
+    must_not_retrieve: []
+    answer_contains: [item3]
+`;
+    const parsed = parseGoldenYaml(yaml);
+    expect(parsed.length).toBe(3);
+    expect(parsed[0].id).toBe("Q-IND-1");
+    expect(parsed[1].id).toBe("Q-IND-2");
+    expect(parsed[2].id).toBe("Q-IND-3");
+  });
 
   test("metric helper unit tests", () => {
     const mockHit = (
@@ -151,7 +179,27 @@ describe("Golden Eval Harness", () => {
     expect(calculateReciprocalRank(hits, ["D-999"])).toBe(0.0);
 
     expect(checkSupersededLeak(hits, ["D-009"])).toBe(false);
+    expect(checkSupersededLeak(hits, ["D-009"])).toBe(false);
     expect(checkSupersededLeak(hits, ["D-014"])).toBe(true);
+
+    // Active decision D-014 superseding D-009 must NOT trigger leak for D-009
+    const activeD14 = mockHit("D-014", "We standardized on shadcn-vue primitives.");
+    activeD14.chunk.supersedes = ["D-009"];
+    expect(matchesHit(activeD14, "D-014")).toBe(true);
+    expect(matchesHit(activeD14, "D-009")).toBe(false);
+    expect(checkSupersededLeak([activeD14], ["D-009"])).toBe(false);
+
+    // Recall@5 slicing check: 6th item should not be in Recall@5
+    const sixHits: RecallHit[] = [
+      mockHit("D-001", "content 1"),
+      mockHit("D-002", "content 2"),
+      mockHit("D-003", "content 3"),
+      mockHit("D-004", "content 4"),
+      mockHit("D-005", "content 5"),
+      mockHit("D-006", "content 6"),
+    ];
+    expect(calculateRecallAtK(sixHits.slice(0, 5), ["D-006"])).toBe(0.0);
+    expect(calculateRecallAtK(sixHits.slice(0, 5), ["D-001"])).toBe(1.0);
 
     expect(calculateMedian([10, 20, 30])).toBe(20);
     expect(calculateMedian([10, 20, 30, 40])).toBe(25);
