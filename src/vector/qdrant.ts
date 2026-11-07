@@ -30,6 +30,8 @@ export class QdrantVectorStore implements VectorStorePort {
   private readonly collection: string;
   private readonly apiKey?: string;
   private readonly fetchFn: typeof fetch;
+  private collectionDimensions?: number;
+  private collectionModel?: string;
 
   constructor(
     opts: QdrantStoreOptions,
@@ -40,14 +42,13 @@ export class QdrantVectorStore implements VectorStorePort {
     this.apiKey = opts.apiKey;
     this.fetchFn = fetchFn;
   }
-
   private headers(): Record<string, string> {
     const h: Record<string, string> = { "Content-Type": "application/json" };
     if (this.apiKey) h["api-key"] = this.apiKey;
     return h;
   }
 
-  async ensureCollection(dimensions: number): Promise<void> {
+  async ensureCollection(dimensions: number, model?: string): Promise<void> {
     const getRes = await this.fetchFn(
       `${this.baseUrl}/collections/${this.collection}`,
       {
@@ -56,7 +57,56 @@ export class QdrantVectorStore implements VectorStorePort {
       }
     );
 
-    if (!getRes.ok) {
+    if (getRes.ok) {
+      const info = (await getRes.json()) as {
+        result?: {
+          config?: {
+            params?: {
+              vectors?: {
+                size?: number;
+              };
+            };
+          };
+        };
+      };
+      const existingSize = info.result?.config?.params?.vectors?.size;
+      if (existingSize !== undefined && existingSize !== dimensions) {
+        throw new Error(
+          `Collection dimension mismatch: collection "${this.collection}" has ${existingSize} dimensions, but active config expects ${dimensions}. Run migration to re-index collection.`
+        );
+      }
+
+      if (model) {
+        const scrollRes = await this.fetchFn(
+          `${this.baseUrl}/collections/${this.collection}/points/scroll`,
+          {
+            method: "POST",
+            headers: this.headers(),
+            body: JSON.stringify({
+              limit: 1,
+              with_payload: true,
+            }),
+          }
+        ).catch(() => null);
+
+        if (scrollRes && scrollRes.ok) {
+          const scrollJson = (await scrollRes.json()) as {
+            result?: {
+              points?: Array<{
+                payload?: FullPointPayload;
+              }>;
+            };
+          };
+          const existingModel =
+            scrollJson.result?.points?.[0]?.payload?.embedding_model;
+          if (existingModel && existingModel !== model) {
+            throw new Error(
+              `Collection model mismatch: collection "${this.collection}" contains embeddings for model "${existingModel}", but active config specifies "${model}". Run migration to re-index collection.`
+            );
+          }
+        }
+      }
+    } else {
       const createRes = await this.fetchFn(
         `${this.baseUrl}/collections/${this.collection}`,
         {
@@ -78,6 +128,9 @@ export class QdrantVectorStore implements VectorStorePort {
         );
       }
     }
+
+    this.collectionDimensions = dimensions;
+    if (model) this.collectionModel = model;
 
     await this.ensurePayloadIndexes();
   }
@@ -105,6 +158,28 @@ export class QdrantVectorStore implements VectorStorePort {
   ): Promise<void> {
     if (chunks.length === 0) return;
 
+    if (this.collectionDimensions !== undefined) {
+      for (const vec of vectors) {
+        if (vec && vec.length !== this.collectionDimensions) {
+          throw new Error(
+            `Collection dimension mismatch: cannot upsert vector of dimension ${vec.length} into collection "${this.collection}" expecting ${this.collectionDimensions}. Run migration to re-index collection.`
+          );
+        }
+      }
+    }
+
+    if (this.collectionModel !== undefined) {
+      for (const chunk of chunks) {
+        if (
+          chunk.embeddingModel &&
+          chunk.embeddingModel !== this.collectionModel
+        ) {
+          throw new Error(
+            `Collection model mismatch: cannot upsert chunk with model "${chunk.embeddingModel}" into collection "${this.collection}" initialized for "${this.collectionModel}". Run migration to re-index collection.`
+          );
+        }
+      }
+    }
     const points = chunks.map((chunk, idx) => {
       const payload: FullPointPayload = {
         schema_version: 2,
@@ -164,6 +239,15 @@ export class QdrantVectorStore implements VectorStorePort {
     limit: number,
     tags?: string[]
   ): Promise<Array<{ score: number; chunk: KnowledgeChunk }>> {
+    if (
+      this.collectionDimensions !== undefined &&
+      queryVector.length !== this.collectionDimensions
+    ) {
+      throw new Error(
+        `Collection dimension mismatch: query vector has dimension ${queryVector.length}, but collection "${this.collection}" expects ${this.collectionDimensions}. Run migration to re-index collection.`
+      );
+    }
+
     const mustFilters: unknown[] = [
       { key: "project_id", match: { value: projectId } },
     ];
@@ -250,13 +334,77 @@ export class InMemoryVectorStore implements VectorStorePort {
     string,
     { chunk: KnowledgeChunk; vector: number[]; payload?: TypedPointPayload }
   >();
+  private collectionDimensions?: number;
+  private collectionModel?: string;
 
-  async ensureCollection(_dimensions: number): Promise<void> {}
+  async ensureCollection(dimensions: number, model?: string): Promise<void> {
+    if (
+      this.collectionDimensions !== undefined &&
+      this.collectionDimensions !== dimensions
+    ) {
+      throw new Error(
+        `Collection dimension mismatch: collection has ${this.collectionDimensions} dimensions, but active config expects ${dimensions}. Run migration to re-index collection.`
+      );
+    }
+    if (
+      this.collectionModel !== undefined &&
+      model &&
+      this.collectionModel !== model
+    ) {
+      throw new Error(
+        `Collection model mismatch: collection was initialized with model "${this.collectionModel}", but active config specifies "${model}". Run migration to re-index collection.`
+      );
+    }
+
+    for (const { payload, vector } of this.points.values()) {
+      if (vector && vector.length !== dimensions) {
+        throw new Error(
+          `Collection dimension mismatch: collection points have ${vector.length} dimensions, but active config expects ${dimensions}. Run migration to re-index collection.`
+        );
+      }
+      if (
+        payload?.embedding_model &&
+        model &&
+        payload.embedding_model !== model
+      ) {
+        throw new Error(
+          `Collection model mismatch: collection contains embeddings for model "${payload.embedding_model}", but active config specifies "${model}". Run migration to re-index collection.`
+        );
+      }
+    }
+
+    this.collectionDimensions = dimensions;
+    if (model) this.collectionModel = model;
+  }
 
   async upsertChunks(
     chunks: KnowledgeChunk[],
     vectors: number[][]
   ): Promise<void> {
+    if (chunks.length === 0) return;
+
+    if (this.collectionDimensions !== undefined) {
+      for (const vec of vectors) {
+        if (vec && vec.length !== this.collectionDimensions) {
+          throw new Error(
+            `Collection dimension mismatch: cannot upsert vector of dimension ${vec.length} into collection expecting ${this.collectionDimensions}. Run migration to re-index collection.`
+          );
+        }
+      }
+    }
+
+    if (this.collectionModel !== undefined) {
+      for (const chunk of chunks) {
+        if (
+          chunk.embeddingModel &&
+          chunk.embeddingModel !== this.collectionModel
+        ) {
+          throw new Error(
+            `Collection model mismatch: cannot upsert chunk with model "${chunk.embeddingModel}" into collection initialized for "${this.collectionModel}". Run migration to re-index collection.`
+          );
+        }
+      }
+    }
     for (let i = 0; i < chunks.length; i++) {
       const chunk = chunks[i];
       const vector = vectors[i];
@@ -329,6 +477,15 @@ export class InMemoryVectorStore implements VectorStorePort {
     limit: number,
     tags?: string[]
   ): Promise<Array<{ score: number; chunk: KnowledgeChunk }>> {
+    if (
+      this.collectionDimensions !== undefined &&
+      queryVector.length !== this.collectionDimensions
+    ) {
+      throw new Error(
+        `Collection dimension mismatch: query vector has dimension ${queryVector.length}, but collection expects ${this.collectionDimensions}. Run migration to re-index collection.`
+      );
+    }
+
     const results: Array<{ score: number; chunk: KnowledgeChunk }> = [];
     for (const { chunk, vector } of this.points.values()) {
       if (chunk.projectId !== projectId) continue;

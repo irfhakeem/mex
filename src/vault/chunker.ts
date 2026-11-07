@@ -7,6 +7,7 @@ import type {
 } from "../types";
 import { extractWikilinks } from "./frontmatter";
 import { getDecisionFilename } from "./decisions";
+import { computeContentHash } from "../vector/embedder";
 export function sha256Hex(text: string): string {
   return createHash("sha256").update(text, "utf8").digest("hex");
 }
@@ -36,7 +37,8 @@ export function inferPointType(heading: string): QdrantPointType {
 export function chunkSessionMarkdown(
   meta: SessionFrontmatter,
   body: string,
-  filePath: string
+  filePath: string,
+  opts?: { model?: string; embedTextVersion?: number }
 ): KnowledgeChunk[] {
   const normalized = body.replace(/\r\n/g, "\n");
   const lines = normalized.split("\n");
@@ -91,8 +93,15 @@ export function chunkSessionMarkdown(
       const wikilinks = Array.from(
         new Set([...metaLinks, ...preambleLinks, ...sectionLinks])
       );
+      const embedTextVersion = opts?.embedTextVersion ?? 1;
+      const contentHash = opts?.model
+        ? computeContentHash(opts.model, embedTextVersion, contextualText)
+        : sha256Hex(contextualText);
+
       return {
-        id: deterministicUuid(`${meta.project}:${meta.session_id}:${idx}:${sec.heading}`),
+        id: deterministicUuid(
+          `${meta.project}:${meta.session_id}:${idx}:${sec.heading}`
+        ),
         projectId: meta.project,
         sessionId: meta.session_id,
         filePath,
@@ -104,13 +113,15 @@ export function chunkSessionMarkdown(
         content,
         contextualText,
         embedText: contextualText,
-        contentHash: sha256Hex(contextualText),
+        contentHash,
         pointType: inferPointType(sec.heading),
         status: "none",
         paths: meta.files_touched || [],
         supersedes: [],
         origin: "agent",
         confidence: 1.0,
+        embeddingModel: opts?.model,
+        embedTextVersion,
       };
     })
     .filter((c): c is KnowledgeChunk => c !== null);

@@ -20,6 +20,7 @@ import {
   deterministicUuid,
   sha256Hex,
 } from "../vault/chunker";
+import { computeContentHash } from "../vector/embedder";
 import { VaultManager } from "../vault/manager";
 import { DecisionManager } from "../vault/decisions";
 
@@ -87,6 +88,11 @@ export class MexEngine {
     indexed: number;
     skippedUnchanged: number;
   }> {
+    await this.vectorStore.ensureCollection(
+      this.embedder.dimensions,
+      this.embedder.model
+    );
+
     const cache = this.loadHashCache();
     const changed = chunks.filter((c) => cache[c.id] !== c.contentHash);
     const skippedUnchanged = chunks.length - changed.length;
@@ -94,10 +100,9 @@ export class MexEngine {
     if (changed.length === 0) {
       return { indexed: 0, skippedUnchanged };
     }
-
-    await this.vectorStore.ensureCollection(this.embedder.dimensions);
     const vectors = await this.embedder.embedBatch(
-      changed.map((c) => c.embedText || c.contextualText)
+      changed.map((c) => c.embedText || c.contextualText),
+      "document"
     );
     await this.vectorStore.upsertChunks(changed, vectors);
 
@@ -193,8 +198,11 @@ export class MexEngine {
     limit: number = 3
   ): Promise<string[]> {
     try {
-      await this.vectorStore.ensureCollection(this.embedder.dimensions);
-      const [queryVector] = await this.embedder.embedBatch([text]);
+      await this.vectorStore.ensureCollection(
+        this.embedder.dimensions,
+        this.embedder.model
+      );
+      const [queryVector] = await this.embedder.embedBatch([text], "query");
       const hits = await this.vectorStore.search(
         this.projectId,
         queryVector,
@@ -249,7 +257,12 @@ export class MexEngine {
     };
 
     const node = await this.vault.writeCompactedSession(enrichedInput, now);
-    const chunks = chunkSessionMarkdown(node.meta, node.body, node.filePath);
+    const chunks = chunkSessionMarkdown(
+      node.meta,
+      node.body,
+      node.filePath,
+      { model: this.embedder.model, embedTextVersion: 1 }
+    );
 
     const headerPrefix = `[Project: ${node.meta.project} | Session: ${node.meta.session_id} (${node.meta.title}) | Date: ${node.meta.date} | Tags: ${node.meta.tags.join(", ")}]`;
 
@@ -277,7 +290,13 @@ export class MexEngine {
         content: promptContent,
         contextualText,
         embedText: contextualText,
-        contentHash: sha256Hex(contextualText),
+        contentHash: computeContentHash(
+          this.embedder.model || "default",
+          1,
+          contextualText
+        ),
+        embeddingModel: this.embedder.model,
+        embedTextVersion: 1,
         pointType: "prompt_chunk",
         status: "none",
         paths: [],
@@ -311,7 +330,13 @@ export class MexEngine {
         content: planContent,
         contextualText,
         embedText: contextualText,
-        contentHash: sha256Hex(contextualText),
+        contentHash: computeContentHash(
+          this.embedder.model || "default",
+          1,
+          contextualText
+        ),
+        embeddingModel: this.embedder.model,
+        embedTextVersion: 1,
         pointType: "plan_chunk",
         status: "none",
         paths: [],
@@ -365,11 +390,18 @@ export class MexEngine {
     indexedChunks: number;
     skippedUnchanged: number;
   }> {
+    await this.vectorStore.ensureCollection(
+      this.embedder.dimensions,
+      this.embedder.model
+    );
     const nodes = await this.vault.listSessionNodes();
     const allChunks: KnowledgeChunk[] = [];
     for (const node of nodes) {
       allChunks.push(
-        ...chunkSessionMarkdown(node.meta, node.body, node.filePath)
+        ...chunkSessionMarkdown(node.meta, node.body, node.filePath, {
+          model: this.embedder.model,
+          embedTextVersion: 1,
+        })
       );
     }
 
@@ -402,8 +434,11 @@ export class MexEngine {
 
   async recall(query: RecallQuery): Promise<RecallResult> {
     const limit = query.limit ?? 5;
-    await this.vectorStore.ensureCollection(this.embedder.dimensions);
-    const [queryVector] = await this.embedder.embedBatch([query.query]);
+    await this.vectorStore.ensureCollection(
+      this.embedder.dimensions,
+      this.embedder.model
+    );
+    const [queryVector] = await this.embedder.embedBatch([query.query], "query");
     const rawHits = await this.vectorStore.search(
       this.projectId,
       queryVector,

@@ -199,11 +199,15 @@ export interface RecallResult {
 
 export interface EmbedderPort {
   readonly dimensions: number;
-  embedBatch(texts: string[]): Promise<number[][]>;
+  readonly model?: string;
+  embedBatch(
+    texts: string[],
+    purpose?: "document" | "query"
+  ): Promise<number[][]>;
 }
 
 export interface VectorStorePort {
-  ensureCollection(dimensions: number): Promise<void>;
+  ensureCollection(dimensions: number, model?: string): Promise<void>;
   upsertChunks(chunks: KnowledgeChunk[], vectors: number[][]): Promise<void>;
   search(
     projectId: string,
