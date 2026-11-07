@@ -108,6 +108,32 @@ export interface ProjectState {
   openQuestions: string[];
 }
 
+export type DecisionStatus = "proposed" | "active" | "superseded" | "rejected";
+
+export interface DecisionRecord {
+  schema: number;
+  decisionId: string;
+  title: string;
+  status: DecisionStatus;
+  supersedes: string[];
+  supersededBy: string | null;
+  date: string;
+  sessionId: string;
+  tags: string[];
+  paths: string[];
+  symbols: string[];
+  packages: string[];
+  commit?: string;
+  verifiedBy?: string;
+  confidence: number;
+  origin: "agent" | "human" | "extracted";
+  context: string;
+  decision: string;
+  rationale: string;
+  rejectedAlternatives: string[];
+  consequences: string;
+}
+
 export interface RecallQuery {
   query: string;
   tags?: string[];

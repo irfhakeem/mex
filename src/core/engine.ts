@@ -20,6 +20,7 @@ import {
   sha256Hex,
 } from "../vault/chunker";
 import { VaultManager } from "../vault/manager";
+import { DecisionManager } from "../vault/decisions";
 
 export interface MexEngineDeps {
   cwd: string;
@@ -43,6 +44,10 @@ export class MexEngine {
     this.vectorStore = deps.vectorStore;
     this.cachePath = path.join(this.vault.vaultDir, ".mex-cache.json");
     this.deepChunksPath = path.join(this.vault.vaultDir, ".deep-chunks.json");
+  }
+
+  get decisionManager(): DecisionManager {
+    return this.vault.decisionManager;
   }
 
   private loadHashCache(): Record<string, string> {

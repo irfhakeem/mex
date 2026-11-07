@@ -9,6 +9,7 @@ import type {
 } from "../types";
 import { parseSessionMarkdown, serializeSessionMarkdown } from "./frontmatter";
 import { StateManager } from "./state";
+import { DecisionManager } from "./decisions";
 
 export class VaultManager {
   readonly vaultDir: string;
@@ -17,6 +18,8 @@ export class VaultManager {
   readonly decisionsPath: string;
   readonly statePath: string;
   readonly stateManager: StateManager;
+  readonly decisionsDir: string;
+  readonly decisionManager: DecisionManager;
 
   constructor(
     readonly cwd: string,
@@ -28,12 +31,15 @@ export class VaultManager {
     this.decisionsPath = path.join(this.vaultDir, "decisions.md");
     this.statePath = path.join(this.vaultDir, "STATE.md");
     this.stateManager = new StateManager(this.vaultDir, this.projectId);
+    this.decisionsDir = path.join(this.vaultDir, "decisions");
+    this.decisionManager = new DecisionManager(this.vaultDir);
   }
 
   async initVault(
     projectGoal: string = "Maintain project knowledge and prevent context rot."
   ): Promise<{ vaultPath: string; indexPath: string }> {
     fs.mkdirSync(this.sessionsDir, { recursive: true });
+    fs.mkdirSync(this.decisionsDir, { recursive: true });
 
     if (!fs.existsSync(this.decisionsPath)) {
       const decisionsMd = [
@@ -381,6 +387,7 @@ export class VaultManager {
     const candidates = [
       path.join(this.vaultDir, `${clean}.md`),
       path.join(this.sessionsDir, `${clean}.md`),
+      path.join(this.decisionsDir, `${clean}.md`),
     ];
     for (const candidate of candidates) {
       if (fs.existsSync(candidate)) {
