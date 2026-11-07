@@ -3,6 +3,7 @@ import * as path from "node:path";
 import { installProjectHarnesses } from "../harness/installer";
 import { buildAutoCompactInput } from "../vault/extractor";
 import type {
+  BootstrapOptions,
   BootstrapResult,
   CompactInput,
   DecisionRecord,
@@ -227,8 +228,8 @@ export class MexEngine {
     };
   }
 
-  async bootstrap(): Promise<BootstrapResult> {
-    return this.vault.bootstrap();
+  async bootstrap(options?: BootstrapOptions): Promise<BootstrapResult> {
+    return this.vault.bootstrap(options);
   }
 
   async bootstrapLayer0(options?: Layer0Options): Promise<Layer0Result> {

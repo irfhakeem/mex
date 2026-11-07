@@ -1,6 +1,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import type {
+  BootstrapOptions,
   BootstrapResult,
   CompactInput,
   Layer0Options,
@@ -9,7 +10,7 @@ import type {
   SessionFrontmatter,
   SessionNode,
 } from "../types";
-import { assembleLayer0 } from "./layer0";
+import { assembleBootstrap, assembleLayer0 } from "./layer0";
 import { parseSessionMarkdown, serializeSessionMarkdown } from "./frontmatter";
 import { StateManager } from "./state";
 import { DecisionManager } from "./decisions";
@@ -379,7 +380,7 @@ export class VaultManager {
     return newNode;
   }
 
-  async bootstrap(): Promise<BootstrapResult> {
+  async bootstrap(options?: BootstrapOptions): Promise<BootstrapResult> {
     if (!fs.existsSync(this.indexPath)) {
       throw new Error("Vault not initialized. Run 'mex init' first.");
     }
@@ -399,8 +400,24 @@ export class VaultManager {
       ? fs.readFileSync(this.invariantsPath, "utf8")
       : undefined;
 
+    let effectiveState = stateMarkdown ?? "";
+    if (!effectiveState.trim() && fs.existsSync(this.indexPath)) {
+      effectiveState = fs.readFileSync(this.indexPath, "utf8");
+    }
+
+    const assembled = assembleBootstrap(
+      this.projectId,
+      effectiveState,
+      invariantsMarkdown ?? "",
+      options
+    );
+
     return {
       projectId: this.projectId,
+      content: assembled.content,
+      tokenCount: assembled.tokenCount,
+      pointers: assembled.pointers,
+      truncated: assembled.truncated,
       indexMarkdown,
       decisionsMarkdown,
       latestSession,

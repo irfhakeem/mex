@@ -144,13 +144,22 @@ export interface KnowledgeChunk {
   rejectedAlternatives?: string[];
 }
 
+export interface BootstrapOptions {
+  budgetTokens?: number;
+  pointers?: string[];
+}
+
 export interface BootstrapResult {
   projectId: string;
+  content: string;
+  tokenCount: number;
+  pointers: string[];
   indexMarkdown: string;
   decisionsMarkdown: string;
   latestSession: SessionNode | null;
   stateMarkdown?: string;
   invariantsMarkdown?: string;
+  truncated?: boolean;
 }
 
 export interface Layer0Options {

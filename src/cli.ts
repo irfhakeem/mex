@@ -50,7 +50,7 @@ export async function runCli(
       "COMMANDS",
       "  install                      One-time global setup (~/.local/bin/mx, global skill, OMP MCP)",
       "  init [options]               Initialize project memory .vault/ (interactive wizard in TTY)",
-      "  bootstrap [--layer0]         Tier-1 session start: load project goal, decisions, and latest session (or Layer 0)",
+      "  bootstrap [--budget <n>]     Tier-1 session start: assemble Layer 0 (STATE + INVARIANTS) and recall pointers under budget",
       "  compact [--from-events]      Tier-2 session end: auto-compact via Git/events, or pass title/JSON",
       "  recall <query> [limit]       Tier-2 recall: semantic search in Qdrant with 1-hop Obsidian links",
       "  recall --path <file>         Path-scoped recall: match active decisions and gotchas for file",
@@ -326,26 +326,40 @@ export async function runCli(
   }
 
   if (cmd === "bootstrap") {
+    const budgetIdx = rest.findIndex((r) => r === "--budget");
+    const rawBudget =
+      budgetIdx !== -1 && rest[budgetIdx + 1]
+        ? Number.parseInt(rest[budgetIdx + 1], 10)
+        : 1500;
+    const budget =
+      Number.isFinite(rawBudget) && rawBudget > 0 ? rawBudget : 1500;
+
     if (rest.includes("--layer0") || rest.includes("--l0")) {
-      const budgetIdx = rest.findIndex((r) => r === "--budget");
-      const rawBudget =
-        budgetIdx !== -1 && rest[budgetIdx + 1]
-          ? Number.parseInt(rest[budgetIdx + 1], 10)
-          : 1500;
-      const budget =
-        Number.isFinite(rawBudget) && rawBudget > 0 ? rawBudget : 1500;
       const l0 = await engine.bootstrapLayer0({ budgetTokens: budget });
       return isJson ? JSON.stringify(l0, null, 2) : l0.content;
     }
-    const res = await engine.bootstrap();
-    return isJson
-      ? JSON.stringify(res, null, 2)
-      : [
-          `# MEX Bootstrap (${res.projectId})`,
-          "",
-          res.indexMarkdown,
-          res.latestSession ? res.latestSession.rawMarkdown : "",
-        ].join("\n");
+
+    const res = await engine.bootstrap({ budgetTokens: budget });
+    if (isJson) {
+      const jsonRes = {
+        projectId: res.projectId,
+        content: res.content ?? "",
+        tokenCount: res.tokenCount ?? 0,
+        pointers: res.pointers ?? [],
+        ...res,
+      };
+      return JSON.stringify(jsonRes, null, 2);
+    }
+
+    if (res.content) {
+      return res.content;
+    }
+
+    return [
+      `# MEX Bootstrap (${res.projectId})`,
+      "",
+      res.indexMarkdown,
+    ].join("\n");
   }
 
   if (cmd === "compact") {
