@@ -48,8 +48,8 @@ export async function runCli(
       "COMMANDS",
       "  install                      One-time global setup (~/.local/bin/mx, global skill, OMP MCP)",
       "  init [options]               Initialize project memory .vault/ (interactive wizard in TTY)",
-      "  bootstrap                    Tier-1 session start: load project goal, decisions, and latest session",
-      "  compact [payload]            Tier-2 session end: auto-compact via Git/OMP history, or pass title/JSON",
+      "  bootstrap [--layer0]         Tier-1 session start: load project goal, decisions, and latest session (or Layer 0)",
+      "  compact [--from-events]      Tier-2 session end: auto-compact via Git/events, or pass title/JSON",
       "  recall <query> [limit]       Tier-2 recall: semantic search in Qdrant with 1-hop Obsidian links",
       "  reindex                      Scan .vault/sessions/ and re-embed modified chunks via SHA-256 cache",
       "  uninstall [options]          Clean and remove MEX from system and/or current project repository",
@@ -322,6 +322,15 @@ export async function runCli(
   }
 
   if (cmd === "bootstrap") {
+    if (rest.includes("--layer0") || rest.includes("--l0")) {
+      const budgetIdx = rest.findIndex((r) => r === "--budget");
+      const budget =
+        budgetIdx !== -1 && rest[budgetIdx + 1]
+          ? Number.parseInt(rest[budgetIdx + 1], 10)
+          : 1500;
+      const l0 = await engine.bootstrapLayer0({ budgetTokens: budget });
+      return isJson ? JSON.stringify(l0, null, 2) : l0.content;
+    }
     const res = await engine.bootstrap();
     return isJson
       ? JSON.stringify(res, null, 2)
@@ -334,7 +343,8 @@ export async function runCli(
   }
 
   if (cmd === "compact") {
-    const rawJson = rest.join(" ").trim();
+    const filteredRest = rest.filter((arg) => arg !== "--from-events");
+    const rawJson = filteredRest.join(" ").trim();
     let parsed: Partial<CompactInput> | undefined = undefined;
     if (rawJson) {
       try {

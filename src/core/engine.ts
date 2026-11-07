@@ -8,6 +8,9 @@ import type {
   EmbedderPort,
   HarnessTarget,
   KnowledgeChunk,
+  Layer0Options,
+  Layer0Result,
+  ProjectState,
   RecallHit,
   RecallQuery,
   RecallResult,
@@ -201,6 +204,18 @@ export class MexEngine {
 
   async bootstrap(): Promise<BootstrapResult> {
     return this.vault.bootstrap();
+  }
+
+  async bootstrapLayer0(options?: Layer0Options): Promise<Layer0Result> {
+    return this.vault.bootstrapLayer0(options);
+  }
+
+  async getState(): Promise<ProjectState> {
+    return this.vault.getState();
+  }
+
+  async saveState(state: ProjectState): Promise<void> {
+    return this.vault.saveState(state);
   }
   async findSemanticRelatedSessions(
     text: string,

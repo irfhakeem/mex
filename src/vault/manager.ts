@@ -3,10 +3,13 @@ import * as path from "node:path";
 import type {
   BootstrapResult,
   CompactInput,
+  Layer0Options,
+  Layer0Result,
   ProjectState,
   SessionFrontmatter,
   SessionNode,
 } from "../types";
+import { assembleLayer0 } from "./layer0";
 import { parseSessionMarkdown, serializeSessionMarkdown } from "./frontmatter";
 import { StateManager } from "./state";
 import { DecisionManager } from "./decisions";
@@ -404,6 +407,23 @@ export class VaultManager {
       ...(stateMarkdown ? { stateMarkdown } : {}),
       ...(invariantsMarkdown ? { invariantsMarkdown } : {}),
     };
+  }
+
+  async bootstrapLayer0(options?: Layer0Options): Promise<Layer0Result> {
+    const budgetTokens = options?.budgetTokens ?? 1500;
+    const stateRaw = fs.existsSync(this.statePath)
+      ? fs.readFileSync(this.statePath, "utf8")
+      : "";
+    const invariantsRaw = fs.existsSync(this.invariantsPath)
+      ? fs.readFileSync(this.invariantsPath, "utf8")
+      : "";
+
+    let effectiveState = stateRaw;
+    if (!effectiveState.trim() && fs.existsSync(this.indexPath)) {
+      effectiveState = fs.readFileSync(this.indexPath, "utf8");
+    }
+
+    return assembleLayer0(effectiveState, invariantsRaw, { budgetTokens });
   }
   async readNodeSummary(wikilinkTarget: string): Promise<string | null> {
     const clean = wikilinkTarget.replace(/^\[\[|\]\]$/g, "").trim();

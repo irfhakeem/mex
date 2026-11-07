@@ -153,6 +153,16 @@ export interface BootstrapResult {
   invariantsMarkdown?: string;
 }
 
+export interface Layer0Options {
+  budgetTokens?: number;
+}
+
+export interface Layer0Result {
+  content: string;
+  tokenCount: number;
+  truncated?: boolean;
+}
+
 export type InvariantCategory =
   | "convention"
   | "security"
