@@ -23,6 +23,7 @@ import {
 import { computeContentHash } from "../vector/embedder";
 import { VaultManager } from "../vault/manager";
 import { DecisionManager } from "../vault/decisions";
+import { InvariantsManager } from "../vault/invariants";
 
 export interface MexEngineDeps {
   cwd: string;
@@ -50,6 +51,10 @@ export class MexEngine {
 
   get decisionManager(): DecisionManager {
     return this.vault.decisionManager;
+  }
+
+  get invariantsManager(): InvariantsManager {
+    return this.vault.invariantsManager;
   }
 
   private loadHashCache(): Record<string, string> {

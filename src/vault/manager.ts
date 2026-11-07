@@ -10,7 +10,11 @@ import type {
 import { parseSessionMarkdown, serializeSessionMarkdown } from "./frontmatter";
 import { StateManager } from "./state";
 import { DecisionManager } from "./decisions";
-
+import {
+  InvariantsManager,
+  serializeInvariantsMarkdown,
+  type InvariantRule,
+} from "./invariants";
 export class VaultManager {
   readonly vaultDir: string;
   readonly sessionsDir: string;
@@ -20,8 +24,9 @@ export class VaultManager {
   readonly stateManager: StateManager;
   readonly decisionsDir: string;
   readonly decisionManager: DecisionManager;
+  readonly invariantsPath: string;
+  readonly invariantsManager: InvariantsManager;
   readonly eventsDir: string;
-
   constructor(
     readonly cwd: string,
     readonly projectId: string
@@ -34,9 +39,10 @@ export class VaultManager {
     this.stateManager = new StateManager(this.vaultDir, this.projectId);
     this.decisionsDir = path.join(this.vaultDir, "decisions");
     this.decisionManager = new DecisionManager(this.vaultDir);
+    this.invariantsPath = path.join(this.vaultDir, "INVARIANTS.md");
+    this.invariantsManager = new InvariantsManager(this.vaultDir);
     this.eventsDir = path.join(this.vaultDir, "events");
   }
-
   async initVault(
     projectGoal: string = "Maintain project knowledge and prevent context rot."
   ): Promise<{ vaultPath: string; indexPath: string }> {
@@ -87,6 +93,10 @@ export class VaultManager {
         openQuestions: [],
       };
       await this.stateManager.saveState(initialState);
+    }
+    if (!fs.existsSync(this.invariantsPath)) {
+      const initialInvariants = serializeInvariantsMarkdown([]);
+      fs.writeFileSync(this.invariantsPath, initialInvariants, "utf8");
     }
 
     return { vaultPath: this.vaultDir, indexPath: this.indexPath };
@@ -378,15 +388,19 @@ export class VaultManager {
       ? fs.readFileSync(this.statePath, "utf8")
       : undefined;
 
+    const invariantsMarkdown = fs.existsSync(this.invariantsPath)
+      ? fs.readFileSync(this.invariantsPath, "utf8")
+      : undefined;
+
     return {
       projectId: this.projectId,
       indexMarkdown,
       decisionsMarkdown,
       latestSession,
       ...(stateMarkdown ? { stateMarkdown } : {}),
+      ...(invariantsMarkdown ? { invariantsMarkdown } : {}),
     };
   }
-
   async readNodeSummary(wikilinkTarget: string): Promise<string | null> {
     const clean = wikilinkTarget.replace(/^\[\[|\]\]$/g, "").trim();
     const candidates = [
@@ -413,5 +427,13 @@ export class VaultManager {
 
   async saveState(state: ProjectState): Promise<void> {
     return this.stateManager.saveState(state);
+  }
+
+  async getInvariants(): Promise<InvariantRule[]> {
+    return this.invariantsManager.loadInvariants();
+  }
+
+  async saveInvariants(rules: InvariantRule[]): Promise<void> {
+    return this.invariantsManager.saveInvariants(rules);
   }
 }

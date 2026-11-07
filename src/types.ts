@@ -129,8 +129,29 @@ export interface BootstrapResult {
   decisionsMarkdown: string;
   latestSession: SessionNode | null;
   stateMarkdown?: string;
+  invariantsMarkdown?: string;
 }
 
+export type InvariantCategory =
+  | "convention"
+  | "security"
+  | "architecture"
+  | "gotcha";
+
+export interface InvariantRule {
+  id: string;
+  rule: string;
+  category: InvariantCategory;
+  checkCmd?: string;
+  addedDate: string;
+  originSession?: string;
+}
+
+export interface InvariantVerificationResult {
+  rule: InvariantRule;
+  passed: boolean;
+  output: string;
+}
 export interface StateMilestone {
   id: string;
   title: string;
