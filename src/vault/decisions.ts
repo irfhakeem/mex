@@ -185,6 +185,14 @@ export function serializeDecisionMarkdown(record: DecisionRecord): string {
   if (record.verifiedBy) {
     frontmatterLines.push(`verifiedBy: ${JSON.stringify(record.verifiedBy)}`);
   }
+  const buildsOn = record.builds_on || record.buildsOn;
+  if (buildsOn && buildsOn.length > 0) {
+    frontmatterLines.push(`builds_on: ${JSON.stringify(buildsOn)}`);
+  }
+  const relatesTo = record.relates_to || record.relatesTo;
+  if (relatesTo && relatesTo.length > 0) {
+    frontmatterLines.push(`relates_to: ${JSON.stringify(relatesTo)}`);
+  }
 
   frontmatterLines.push(`confidence: ${record.confidence ?? 1.0}`);
   frontmatterLines.push(`origin: ${JSON.stringify(record.origin || "agent")}`);
@@ -238,6 +246,10 @@ export function parseDecisionMarkdown(raw: string): DecisionRecord {
     originVal === "human" || originVal === "extracted" || originVal === "agent"
       ? originVal
       : "agent";
+  const rawBuildsOn = data.builds_on ?? data.buildsOn;
+  const buildsOn = Array.isArray(rawBuildsOn) ? rawBuildsOn.map(String) : undefined;
+  const rawRelatesTo = data.relates_to ?? data.relatesTo;
+  const relatesTo = Array.isArray(rawRelatesTo) ? rawRelatesTo.map(String) : undefined;
   return {
     schema: Number(data.schema || data.schema_version || 1),
     decisionId: String(data.decisionId || data.decision_id || data.id || ""),
@@ -246,6 +258,8 @@ export function parseDecisionMarkdown(raw: string): DecisionRecord {
     supersedes: Array.isArray(data.supersedes) ? data.supersedes.map(String) : [],
     supersededBy: data.supersededBy ? String(data.supersededBy) : null,
     date: String(data.date || ""),
+    ...(buildsOn !== undefined ? { builds_on: buildsOn, buildsOn } : {}),
+    ...(relatesTo !== undefined ? { relates_to: relatesTo, relatesTo } : {}),
     sessionId: String(data.sessionId || data.session_id || ""),
     tags: Array.isArray(data.tags) ? data.tags.map(String) : [],
     paths: Array.isArray(data.paths) ? data.paths.map(String) : [],
@@ -332,6 +346,8 @@ export class DecisionManager {
   }
 
   async addDecision(input: Omit<DecisionRecord, "schema">): Promise<DecisionRecord> {
+    const buildsOn = input.builds_on || input.buildsOn;
+    const relatesTo = input.relates_to || input.relatesTo;
     const record: DecisionRecord = {
       schema: 2,
       decisionId: input.decisionId,
@@ -340,6 +356,8 @@ export class DecisionManager {
       supersedes: input.supersedes ? [...input.supersedes] : [],
       supersededBy: input.supersededBy ?? null,
       date: input.date,
+      ...(buildsOn ? { builds_on: [...buildsOn], buildsOn: [...buildsOn] } : {}),
+      ...(relatesTo ? { relates_to: [...relatesTo], relatesTo: [...relatesTo] } : {}),
       sessionId: input.sessionId,
       tags: input.tags ? [...input.tags] : [],
       paths: input.paths ? [...input.paths] : [],
@@ -436,5 +454,53 @@ export class DecisionManager {
     );
 
     return records;
+  }
+
+  async getTypedLinks(id: string): Promise<{
+    supersedes: string[];
+    supersededBy: string | null;
+    builds_on: string[];
+    relates_to: string[];
+  } | null> {
+    const record = await this.getDecision(id);
+    if (!record) return null;
+    return {
+      supersedes: record.supersedes || [],
+      supersededBy: record.supersededBy ?? null,
+      builds_on: record.builds_on || record.buildsOn || [],
+      relates_to: record.relates_to || record.relatesTo || [],
+    };
+  }
+
+  async linkDecision(
+    sourceId: string,
+    relation: "supersedes" | "builds_on" | "relates_to",
+    targetId: string
+  ): Promise<DecisionRecord> {
+    const record = await this.getDecision(sourceId);
+    if (!record) {
+      throw new Error(`Decision with id ${sourceId} not found`);
+    }
+    if (relation === "supersedes") {
+      const set = new Set(record.supersedes || []);
+      set.add(targetId);
+      record.supersedes = Array.from(set);
+    } else if (relation === "builds_on") {
+      const existing = record.builds_on || record.buildsOn || [];
+      const set = new Set(existing);
+      set.add(targetId);
+      const arr = Array.from(set);
+      record.builds_on = arr;
+      record.buildsOn = arr;
+    } else if (relation === "relates_to") {
+      const existing = record.relates_to || record.relatesTo || [];
+      const set = new Set(existing);
+      set.add(targetId);
+      const arr = Array.from(set);
+      record.relates_to = arr;
+      record.relatesTo = arr;
+    }
+    await this.saveDecision(record);
+    return record;
   }
 }

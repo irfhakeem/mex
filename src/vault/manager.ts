@@ -11,9 +11,14 @@ import type {
   SessionNode,
 } from "../types";
 import { assembleBootstrap, assembleLayer0 } from "./layer0";
-import { parseSessionMarkdown, serializeSessionMarkdown } from "./frontmatter";
+import {
+  filterExpansionLinks,
+  isHubNote,
+  parseSessionMarkdown,
+  serializeSessionMarkdown,
+} from "./frontmatter";
 import { StateManager } from "./state";
-import { DecisionManager } from "./decisions";
+import { DecisionManager, serializeDecisionMarkdown } from "./decisions";
 import {
   InvariantsManager,
   serializeInvariantsMarkdown,
@@ -443,7 +448,13 @@ export class VaultManager {
     return assembleLayer0(effectiveState, invariantsRaw, { budgetTokens });
   }
   async readNodeSummary(wikilinkTarget: string): Promise<string | null> {
-    const clean = wikilinkTarget.replace(/^\[\[|\]\]$/g, "").trim();
+    const clean = wikilinkTarget
+      .replace(/^\[\[|\]\]$/g, "")
+      .replace(/\.md$/, "")
+      .trim();
+    if (!clean || isHubNote(clean)) {
+      return null;
+    }
     const candidates = [
       path.join(this.vaultDir, `${clean}.md`),
       path.join(this.sessionsDir, `${clean}.md`),
@@ -459,7 +470,58 @@ export class VaultManager {
         return lines.join("\n");
       }
     }
+
+    const dec = await this.decisionManager.getDecision(clean);
+    if (dec) {
+      const serialized = serializeDecisionMarkdown(dec);
+      const lines = serialized
+        .split("\n")
+        .filter((l) => l.trim().length > 0)
+        .slice(0, 12);
+      return lines.join("\n");
+    }
+
     return null;
+  }
+
+  async expandTypedLinks(sourceId: string): Promise<string[]> {
+    const cleanId = sourceId
+      .replace(/^\[\[|\]\]$/g, "")
+      .replace(/\.md$/, "")
+      .trim();
+    if (!cleanId || isHubNote(cleanId)) {
+      return [];
+    }
+
+    const decision = await this.decisionManager.getDecision(cleanId);
+    if (decision) {
+      const candidates: string[] = [
+        ...(decision.supersedes || []),
+        ...(decision.supersededBy ? [decision.supersededBy] : []),
+        ...(decision.builds_on || decision.buildsOn || []),
+        ...(decision.relates_to || decision.relatesTo || []),
+      ];
+      const cleaned = candidates
+        .map((s) => s.replace(/^\[\[|\]\]$/g, "").replace(/\.md$/, "").trim())
+        .filter((s) => s.length > 0);
+      return filterExpansionLinks(Array.from(new Set(cleaned)));
+    }
+
+    const sessionNodes = await this.listSessionNodes();
+    const session = sessionNodes.find(
+      (s) => s.meta.session_id === cleanId || s.fileStem === cleanId
+    );
+    if (session) {
+      const prev = session.meta.prev_session
+        ?.replace(/^\[\[|\]\]$/g, "")
+        .replace(/\.md$/, "")
+        .trim();
+      if (prev && prev !== "none" && !isHubNote(prev)) {
+        return [prev];
+      }
+    }
+
+    return [];
   }
 
   async getState(): Promise<ProjectState> {

@@ -226,6 +226,10 @@ export interface DecisionRecord {
   status: DecisionStatus;
   supersedes: string[];
   supersededBy: string | null;
+  builds_on?: string[];
+  buildsOn?: string[];
+  relates_to?: string[];
+  relatesTo?: string[];
   date: string;
   sessionId: string;
   tags: string[];

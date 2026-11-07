@@ -137,3 +137,32 @@ export function extractWikilinks(markdown: string): string[] {
   }
   return Array.from(seen);
 }
+
+export const HUB_NOTE_NAMES: Record<string, true> = {
+  "00-index": true,
+  index: true,
+  decisions: true,
+  state: true,
+  invariants: true,
+  events: true,
+  gotchas: true,
+  proposed: true,
+  none: true,
+};
+
+export function isHubNote(target: string): boolean {
+  if (!target) return true;
+  const clean = target
+    .replace(/^\[\[|\]\]$/g, "")
+    .replace(/\.md$/, "")
+    .trim()
+    .toLowerCase();
+  if (!clean || clean === "none") return true;
+  const base = clean.split("/").pop() || clean;
+  return Boolean(HUB_NOTE_NAMES[base]);
+}
+
+export function filterExpansionLinks(links: string[]): string[] {
+  if (!Array.isArray(links)) return [];
+  return links.filter((link) => !isHubNote(link));
+}

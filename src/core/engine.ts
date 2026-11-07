@@ -31,6 +31,7 @@ import {
 } from "../vault/chunker";
 import { computeContentHash } from "../vector/embedder";
 import { VaultManager } from "../vault/manager";
+import { filterExpansionLinks } from "../vault/frontmatter";
 import { DecisionManager } from "../vault/decisions";
 import { InvariantsManager } from "../vault/invariants";
 import { EventLogManager } from "../vault/events";
@@ -700,14 +701,7 @@ export class MexEngine {
         query.budget
       );
 
-      for (const hit of finalHits) {
-        for (const link of hit.chunk.wikilinks || []) {
-          const summary = await this.vault.readNodeSummary(link);
-          if (summary) {
-            hit.neighborSummaries[link] = summary;
-          }
-        }
-      }
+      await this.populateNeighborSummaries(finalHits);
 
       return {
         projectId: this.projectId,
@@ -809,14 +803,7 @@ export class MexEngine {
       query.budget
     );
 
-    for (const hit of finalHits) {
-      for (const link of hit.chunk.wikilinks || []) {
-        const summary = await this.vault.readNodeSummary(link);
-        if (summary) {
-          hit.neighborSummaries[link] = summary;
-        }
-      }
-    }
+    await this.populateNeighborSummaries(finalHits);
 
     return {
       projectId: this.projectId,
@@ -825,6 +812,33 @@ export class MexEngine {
       totalTokens,
     };
   }
+  private async populateNeighborSummaries(hits: RecallHit[]): Promise<void> {
+    for (const hit of hits) {
+      let linksToExpand: string[] = [];
+      const decId = hit.decisionId || hit.chunk.decisionId;
+      if (decId) {
+        linksToExpand = await this.vault.expandTypedLinks(decId);
+      } else if (hit.chunk.wikilinks) {
+        linksToExpand = filterExpansionLinks(hit.chunk.wikilinks);
+      }
+
+      for (const link of linksToExpand) {
+        const summary = await this.vault.readNodeSummary(link);
+        if (summary) {
+          hit.neighborSummaries[link] = summary;
+        }
+      }
+    }
+  }
+
+  async expandTypedLinks(sourceId: string): Promise<string[]> {
+    return this.vault.expandTypedLinks(sourceId);
+  }
+
+  async readNodeSummary(wikilinkTarget: string): Promise<string | null> {
+    return this.vault.readNodeSummary(wikilinkTarget);
+  }
+
 
   async recordDecision(input: DecisionRecordInput): Promise<DecisionRecord> {
     const fullInput: Omit<DecisionRecord, "schema"> = {
@@ -833,6 +847,18 @@ export class MexEngine {
       status: input.status ?? "active",
       supersedes: input.supersedes ? [...input.supersedes] : [],
       supersededBy: input.supersededBy ?? null,
+      ...(input.builds_on || input.buildsOn
+        ? {
+            builds_on: input.builds_on || input.buildsOn,
+            buildsOn: input.builds_on || input.buildsOn,
+          }
+        : {}),
+      ...(input.relates_to || input.relatesTo
+        ? {
+            relates_to: input.relates_to || input.relatesTo,
+            relatesTo: input.relates_to || input.relatesTo,
+          }
+        : {}),
       date: input.date || new Date().toISOString().slice(0, 10),
       sessionId: input.sessionId || "default",
       tags: input.tags ? [...input.tags] : [],
