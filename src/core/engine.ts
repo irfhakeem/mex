@@ -15,6 +15,7 @@ import type {
   VectorStorePort,
 } from "../types";
 import {
+  chunkDecisionRecord,
   chunkSessionMarkdown,
   deterministicUuid,
   sha256Hex,
@@ -96,7 +97,7 @@ export class MexEngine {
 
     await this.vectorStore.ensureCollection(this.embedder.dimensions);
     const vectors = await this.embedder.embedBatch(
-      changed.map((c) => c.contextualText)
+      changed.map((c) => c.embedText || c.contextualText)
     );
     await this.vectorStore.upsertChunks(changed, vectors);
 
@@ -275,7 +276,14 @@ export class MexEngine {
         wikilinks: ["[[00-INDEX]]"],
         content: promptContent,
         contextualText,
+        embedText: contextualText,
         contentHash: sha256Hex(contextualText),
+        pointType: "prompt_chunk",
+        status: "none",
+        paths: [],
+        supersedes: [],
+        origin: "agent",
+        confidence: 1.0,
       };
       chunks.push(promptChunk);
       deepStore[promptChunk.id] = promptChunk;
@@ -302,7 +310,14 @@ export class MexEngine {
         wikilinks: ["[[00-INDEX]]", "[[decisions]]"],
         content: planContent,
         contextualText,
+        embedText: contextualText,
         contentHash: sha256Hex(contextualText),
+        pointType: "plan_chunk",
+        status: "none",
+        paths: [],
+        supersedes: [],
+        origin: "agent",
+        confidence: 1.0,
       };
       chunks.push(planChunk);
       deepStore[planChunk.id] = planChunk;
@@ -311,6 +326,20 @@ export class MexEngine {
 
     if (deepChanged) {
       this.saveDeepChunks(deepStore);
+    }
+    const decisions = await this.decisionManager.listDecisions();
+    const embedModel =
+      "model" in this.embedder && typeof this.embedder.model === "string"
+        ? this.embedder.model
+        : "nomic-embed-text";
+    for (const decision of decisions) {
+      chunks.push(
+        chunkDecisionRecord(decision, {
+          model: embedModel,
+          dimensions: this.embedder.dimensions,
+          projectId: this.projectId,
+        })
+      );
     }
     let indexed = 0;
     let skippedUnchanged = 0;
@@ -346,6 +375,20 @@ export class MexEngine {
 
     const deepChunks = Object.values(this.loadDeepChunks());
     allChunks.push(...deepChunks);
+    const decisions = await this.decisionManager.listDecisions();
+    const embedModel =
+      "model" in this.embedder && typeof this.embedder.model === "string"
+        ? this.embedder.model
+        : "nomic-embed-text";
+    for (const decision of decisions) {
+      allChunks.push(
+        chunkDecisionRecord(decision, {
+          model: embedModel,
+          dimensions: this.embedder.dimensions,
+          projectId: this.projectId,
+        })
+      );
+    }
 
     const { indexed, skippedUnchanged } =
       await this.indexChunksWithCache(allChunks);

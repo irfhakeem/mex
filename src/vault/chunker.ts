@@ -1,7 +1,12 @@
 import { createHash } from "node:crypto";
-import type { KnowledgeChunk, SessionFrontmatter } from "../types";
+import type {
+  DecisionRecord,
+  KnowledgeChunk,
+  QdrantPointType,
+  SessionFrontmatter,
+} from "../types";
 import { extractWikilinks } from "./frontmatter";
-
+import { getDecisionFilename } from "./decisions";
 export function sha256Hex(text: string): string {
   return createHash("sha256").update(text, "utf8").digest("hex");
 }
@@ -18,6 +23,16 @@ export function deterministicUuid(key: string): string {
   const p5 = hex.slice(20, 32);
   return `${p1}-${p2}-${p3}-${p4}-${p5}`;
 }
+export function inferPointType(heading: string): QdrantPointType {
+  const h = heading.toLowerCase();
+  if (h.includes("gotcha")) return "gotcha";
+  if (h.includes("invariant")) return "invariant";
+  if (h.includes("plan")) return "plan_chunk";
+  if (h.includes("prompt")) return "prompt_chunk";
+  if (h.includes("decision")) return "decision";
+  return "session_summary";
+}
+
 
 export function chunkSessionMarkdown(
   meta: SessionFrontmatter,
@@ -89,8 +104,64 @@ export function chunkSessionMarkdown(
         wikilinks,
         content,
         contextualText,
+        embedText: contextualText,
         contentHash: sha256Hex(contextualText),
+        pointType: inferPointType(sec.heading),
+        status: "none",
+        paths: meta.files_touched || [],
+        supersedes: [],
+        origin: "agent",
+        confidence: 1.0,
       };
     })
     .filter((c): c is KnowledgeChunk => c !== null);
 }
+export function chunkDecisionRecord(
+  decision: DecisionRecord,
+  opts: { model: string; dimensions: number; projectId?: string }
+): KnowledgeChunk {
+  const lines: string[] = [decision.title];
+  if (decision.context && decision.context.trim()) {
+    const ctx = decision.context.trim();
+    lines.push(ctx.toLowerCase().startsWith("context:") ? ctx : `Context: ${ctx}`);
+  }
+  if (decision.decision && decision.decision.trim()) {
+    const dec = decision.decision.trim();
+    lines.push(dec.toLowerCase().startsWith("decision:") ? dec : `Decision: ${dec}`);
+  }
+  if (decision.rationale && decision.rationale.trim()) {
+    const rat = decision.rationale.trim();
+    lines.push(rat.toLowerCase().startsWith("rationale:") ? rat : `Rationale: ${rat}`);
+  }
+  const embedText = lines.filter(Boolean).join("\n\n");
+  const embedTextVersion = 1;
+  const contentHash = `${opts.model}:v${embedTextVersion}:${sha256Hex(embedText)}`;
+
+  return {
+    id: deterministicUuid(`decision:${decision.decisionId}`),
+    projectId: opts.projectId ?? "",
+    sessionId: decision.sessionId,
+    filePath: `.vault/decisions/${getDecisionFilename(decision)}`,
+    title: decision.title,
+    heading: "Decision",
+    date: decision.date,
+    tags: decision.tags,
+    wikilinks: ["[[decisions]]", ...(decision.supersedes || []).map((s) => `[[${s}]]`)],
+    content: decision.decision,
+    contextualText: embedText,
+    embedText,
+    contentHash,
+    pointType: "decision",
+    status: decision.status,
+    decisionId: decision.decisionId,
+    paths: decision.paths || [],
+    supersedes: decision.supersedes || [],
+    origin: decision.origin,
+    confidence: decision.confidence,
+    rationale: decision.rationale,
+    rejectedAlternatives: decision.rejectedAlternatives,
+    embeddingModel: opts.model,
+    embedTextVersion,
+  };
+}
+

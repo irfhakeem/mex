@@ -1,4 +1,8 @@
-import type { KnowledgeChunk, VectorStorePort } from "../types";
+import type {
+  KnowledgeChunk,
+  TypedPointPayload,
+  VectorStorePort,
+} from "../types";
 
 export interface QdrantStoreOptions {
   url: string;
@@ -6,19 +10,20 @@ export interface QdrantStoreOptions {
   apiKey?: string;
 }
 
-interface QdrantPointPayload {
-  project_id: string;
-  session_id: string;
-  file_path: string;
-  title: string;
-  heading: string;
-  date: string;
-  tags: string[];
-  wikilinks: string[];
-  content: string;
-  contextual_text: string;
-  content_hash: string;
+type FullPointPayload = TypedPointPayload & {
+  file_path?: string;
+  contextual_text?: string;
+  wikilinks?: string[];
+};
+function normalizeStatus(
+  status?: string
+): "active" | "superseded" | "rejected" | "none" {
+  if (status === "active" || status === "superseded" || status === "rejected") {
+    return status;
+  }
+  return "none";
 }
+
 
 export class QdrantVectorStore implements VectorStorePort {
   private readonly baseUrl: string;
@@ -51,27 +56,46 @@ export class QdrantVectorStore implements VectorStorePort {
       }
     );
 
-    if (getRes.ok) return;
-
-    const createRes = await this.fetchFn(
-      `${this.baseUrl}/collections/${this.collection}`,
-      {
-        method: "PUT",
-        headers: this.headers(),
-        body: JSON.stringify({
-          vectors: {
-            size: dimensions,
-            distance: "Cosine",
-          },
-        }),
-      }
-    );
-
-    if (!createRes.ok) {
-      const errText = await createRes.text();
-      throw new Error(
-        `Qdrant ensureCollection failed (HTTP ${createRes.status}): ${errText}`
+    if (!getRes.ok) {
+      const createRes = await this.fetchFn(
+        `${this.baseUrl}/collections/${this.collection}`,
+        {
+          method: "PUT",
+          headers: this.headers(),
+          body: JSON.stringify({
+            vectors: {
+              size: dimensions,
+              distance: "Cosine",
+            },
+          }),
+        }
       );
+
+      if (!createRes.ok) {
+        const errText = await createRes.text();
+        throw new Error(
+          `Qdrant ensureCollection failed (HTTP ${createRes.status}): ${errText}`
+        );
+      }
+    }
+
+    await this.ensurePayloadIndexes();
+  }
+
+  async ensurePayloadIndexes(): Promise<void> {
+    const fields = ["project_id", "type", "status", "tags", "paths", "date"];
+    for (const field of fields) {
+      await this.fetchFn(
+        `${this.baseUrl}/collections/${this.collection}/index`,
+        {
+          method: "PUT",
+          headers: this.headers(),
+          body: JSON.stringify({
+            field_name: field,
+            field_schema: "keyword",
+          }),
+        }
+      ).catch(() => {});
     }
   }
 
@@ -81,23 +105,41 @@ export class QdrantVectorStore implements VectorStorePort {
   ): Promise<void> {
     if (chunks.length === 0) return;
 
-    const points = chunks.map((chunk, idx) => ({
-      id: chunk.id,
-      vector: vectors[idx],
-      payload: {
+    const points = chunks.map((chunk, idx) => {
+      const payload: FullPointPayload = {
+        schema_version: 2,
         project_id: chunk.projectId,
-        session_id: chunk.sessionId,
+        type: chunk.pointType ?? "session_summary",
+        status: normalizeStatus(chunk.status),
+        source_path: chunk.filePath,
         file_path: chunk.filePath,
-        title: chunk.title,
         heading: chunk.heading,
+        decision_id: chunk.decisionId,
+        session_id: chunk.sessionId,
         date: chunk.date,
-        tags: chunk.tags,
-        wikilinks: chunk.wikilinks,
+        tags: chunk.tags || [],
+        paths: chunk.paths || [],
+        supersedes: chunk.supersedes || [],
+        origin: chunk.origin ?? "agent",
+        confidence: chunk.confidence ?? 1.0,
+        embedding_model: chunk.embeddingModel ?? "",
+        embedding_dimensions: vectors[idx]?.length ?? 0,
+        embed_text_version: chunk.embedTextVersion ?? 1,
+        content_hash: chunk.contentHash,
+        title: chunk.title,
         content: chunk.content,
         contextual_text: chunk.contextualText,
-        content_hash: chunk.contentHash,
-      } satisfies QdrantPointPayload,
-    }));
+        wikilinks: chunk.wikilinks || [],
+        rationale: chunk.rationale,
+        rejected_alternatives: chunk.rejectedAlternatives,
+      };
+
+      return {
+        id: chunk.id,
+        vector: vectors[idx],
+        payload,
+      };
+    });
 
     const res = await this.fetchFn(
       `${this.baseUrl}/collections/${this.collection}/points?wait=true`,
@@ -154,7 +196,7 @@ export class QdrantVectorStore implements VectorStorePort {
       result: Array<{
         id: string;
         score: number;
-        payload: QdrantPointPayload;
+        payload: FullPointPayload;
       }>;
     };
 
@@ -164,15 +206,27 @@ export class QdrantVectorStore implements VectorStorePort {
         id: String(hit.id),
         projectId: hit.payload.project_id,
         sessionId: hit.payload.session_id,
-        filePath: hit.payload.file_path,
+        filePath: hit.payload.source_path || hit.payload.file_path || "",
         title: hit.payload.title,
-        heading: hit.payload.heading,
+        heading: hit.payload.heading || "",
         date: hit.payload.date,
         tags: hit.payload.tags || [],
         wikilinks: hit.payload.wikilinks || [],
         content: hit.payload.content,
-        contextualText: hit.payload.contextual_text,
+        contextualText: hit.payload.contextual_text || hit.payload.content,
+        embedText: hit.payload.contextual_text || hit.payload.content,
         contentHash: hit.payload.content_hash,
+        pointType: hit.payload.type,
+        status: hit.payload.status,
+        decisionId: hit.payload.decision_id,
+        paths: hit.payload.paths || [],
+        supersedes: hit.payload.supersedes || [],
+        origin: hit.payload.origin,
+        confidence: hit.payload.confidence,
+        rationale: hit.payload.rationale,
+        rejectedAlternatives: hit.payload.rejected_alternatives,
+        embeddingModel: hit.payload.embedding_model,
+        embedTextVersion: hit.payload.embed_text_version,
       },
     }));
   }
@@ -194,7 +248,7 @@ function cosineSimilarity(a: number[], b: number[]): number {
 export class InMemoryVectorStore implements VectorStorePort {
   private readonly points = new Map<
     string,
-    { chunk: KnowledgeChunk; vector: number[] }
+    { chunk: KnowledgeChunk; vector: number[]; payload?: TypedPointPayload }
   >();
 
   async ensureCollection(_dimensions: number): Promise<void> {}
@@ -204,11 +258,68 @@ export class InMemoryVectorStore implements VectorStorePort {
     vectors: number[][]
   ): Promise<void> {
     for (let i = 0; i < chunks.length; i++) {
-      this.points.set(chunks[i].id, {
-        chunk: chunks[i],
-        vector: vectors[i],
+      const chunk = chunks[i];
+      const vector = vectors[i];
+      const payload: TypedPointPayload = {
+        schema_version: 2,
+        project_id: chunk.projectId,
+        type: chunk.pointType ?? "session_summary",
+        status: normalizeStatus(chunk.status),
+        source_path: chunk.filePath,
+        heading: chunk.heading,
+        decision_id: chunk.decisionId,
+        session_id: chunk.sessionId,
+        date: chunk.date,
+        tags: chunk.tags || [],
+        paths: chunk.paths || [],
+        supersedes: chunk.supersedes || [],
+        origin: chunk.origin ?? "agent",
+        confidence: chunk.confidence ?? 1.0,
+        embedding_model: chunk.embeddingModel ?? "",
+        embedding_dimensions: vector?.length ?? 0,
+        embed_text_version: chunk.embedTextVersion ?? 1,
+        content_hash: chunk.contentHash,
+        title: chunk.title,
+        content: chunk.content,
+        rationale: chunk.rationale,
+        rejected_alternatives: chunk.rejectedAlternatives,
+      };
+
+      const normalizedChunk: KnowledgeChunk = {
+        ...chunk,
+        pointType: payload.type,
+        status: payload.status,
+        decisionId: payload.decision_id,
+        paths: payload.paths,
+        supersedes: payload.supersedes,
+        origin: payload.origin,
+        confidence: payload.confidence,
+        rationale: payload.rationale,
+        rejectedAlternatives: payload.rejected_alternatives,
+        embeddingModel: payload.embedding_model,
+        embedTextVersion: payload.embed_text_version,
+      };
+
+      this.points.set(chunk.id, {
+        chunk: normalizedChunk,
+        vector,
+        payload,
       });
     }
+  }
+
+  getPoint(
+    id: string
+  ): { chunk: KnowledgeChunk; vector: number[]; payload?: TypedPointPayload } | undefined {
+    return this.points.get(id);
+  }
+
+  getAllPoints(): Array<{
+    chunk: KnowledgeChunk;
+    vector: number[];
+    payload?: TypedPointPayload;
+  }> {
+    return Array.from(this.points.values());
   }
 
   async search(

@@ -63,6 +63,39 @@ export interface SessionNode {
   fileStem: string;
 }
 
+export type QdrantPointType =
+  | "decision"
+  | "session_summary"
+  | "plan_chunk"
+  | "prompt_chunk"
+  | "gotcha"
+  | "invariant";
+
+export interface TypedPointPayload {
+  schema_version: number;
+  project_id: string;
+  type: QdrantPointType;
+  status: "active" | "superseded" | "rejected" | "none";
+  source_path: string;
+  heading?: string;
+  decision_id?: string;
+  session_id: string;
+  date: string;
+  tags: string[];
+  paths: string[];
+  supersedes: string[];
+  origin: string;
+  confidence: number;
+  embedding_model: string;
+  embedding_dimensions: number;
+  embed_text_version: number;
+  content_hash: string;
+  title: string;
+  content: string;
+  rationale?: string;
+  rejected_alternatives?: string[];
+}
+
 export interface KnowledgeChunk {
   id: string;
   projectId: string;
@@ -76,6 +109,18 @@ export interface KnowledgeChunk {
   content: string;
   contextualText: string;
   contentHash: string;
+  pointType?: QdrantPointType;
+  status?: DecisionStatus | "none";
+  decisionId?: string;
+  embedText?: string;
+  paths?: string[];
+  supersedes?: string[];
+  embeddingModel?: string;
+  embedTextVersion?: number;
+  origin?: string;
+  confidence?: number;
+  rationale?: string;
+  rejectedAlternatives?: string[];
 }
 
 export interface BootstrapResult {
