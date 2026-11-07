@@ -264,6 +264,13 @@ export class StateManager {
   }
 
   async saveState(state: ProjectState): Promise<void> {
+    for (const m of state.milestones || []) {
+      if (m.status === "done" && (!m.evidence || !m.evidence.trim())) {
+        throw new Error(
+          `Cannot mark milestone "${m.id}" (${m.title}) as done without evidence. Provide a commit SHA reachable from HEAD or an executable test command.`
+        );
+      }
+    }
     const content = serializeStateMarkdown(state);
     await fs.promises.mkdir(this.vaultDir, { recursive: true });
     await fs.promises.writeFile(this.statePath, content, "utf8");

@@ -315,6 +315,11 @@ export async function handleMcpToolCall(
       const taskId = args.taskId.trim();
       const status = args.status.trim();
       const evidence = typeof args.evidence === "string" ? args.evidence.trim() : undefined;
+      if (status === "done" && (!evidence || !evidence.trim())) {
+        throw new Error(
+          `Cannot mark task "${taskId}" as done without evidence. Provide a commit SHA reachable from HEAD or an executable test command.`
+        );
+      }
 
       const ev = await eventLogManager.appendEvent({
         eventId,

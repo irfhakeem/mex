@@ -26,6 +26,8 @@ import {
 import { createDefaultEngine } from "./mcp";
 import type { CompactInput, EmbeddingProvider } from "./types";
 import { VaultMigrator } from "./vault/migration";
+import { StateManager } from "./vault/state";
+import { verifyAllMilestones } from "./vault/evidence";
 export async function runCli(
   argv: string[],
   engine: MexEngine = createDefaultEngine()
@@ -56,6 +58,7 @@ export async function runCli(
       "  uninstall [options]          Clean and remove MEX from system and/or current project repository",
       "  config [path|show]           Inspect active configuration paths or resolved settings",
       "  migrate [--dry-run]          Upgrade .vault/ to Schema 2 (STATE.md, decisions/, events/, schema_version 2)",
+      "  state verify                 Verify evidence for all milestones in STATE.md",
       "",
       "  --collection <name>          Custom Qdrant collection name (default: mex_<project_id>)",
       "  --provider <name>            Embedding provider: ollama (default) | openai | gemini",
@@ -508,6 +511,47 @@ export async function runCli(
       lines.push("  • Migrated files:");
       lines.push(...res.migratedFiles.map((f) => `    - ${f}`));
     }
+    return lines.join("\n");
+  }
+  if (cmd === "state") {
+    const sub = rest[0];
+    if (sub !== "verify") {
+      throw new Error(
+        `Unknown state action: ${sub || ""}. Supported: mx state verify`
+      );
+    }
+    const cwd = engine.vault?.cwd || process.cwd();
+    const stateManager =
+      engine.vault?.stateManager || new StateManager(cwd);
+    const state = await stateManager.getState();
+    const verification = await verifyAllMilestones(state, cwd);
+
+    if (isJson) {
+      return JSON.stringify(verification, null, 2);
+    }
+
+    if (verification.allValid) {
+      const lines = [
+        `✔ All milestones verified (${verification.results.length}/${verification.results.length} valid):`,
+        ...verification.results.map((r) => {
+          const ev = r.milestone.evidence ? ` (evidence: ${r.milestone.evidence})` : "";
+          return `  ✔ [${r.milestone.status}] ${r.milestone.id}: ${r.milestone.title}${ev}`;
+        }),
+      ];
+      return lines.join("\n");
+    }
+
+    const invalidCount = verification.results.filter((r) => !r.valid).length;
+    const lines = [
+      `✖ State verification failed (${invalidCount}/${verification.results.length} milestone(s) invalid):`,
+      ...verification.results.map((r) => {
+        const ev = r.milestone.evidence ? ` (evidence: ${r.milestone.evidence})` : "";
+        if (r.valid) {
+          return `  ✔ [${r.milestone.status}] ${r.milestone.id}: ${r.milestone.title}${ev}`;
+        }
+        return `  ✖ [${r.milestone.status}] ${r.milestone.id}: ${r.milestone.title}${ev} - ${r.reason || "Invalid evidence"}`;
+      }),
+    ];
     return lines.join("\n");
   }
 
