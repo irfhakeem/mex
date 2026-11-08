@@ -35,6 +35,7 @@ import { VaultMigrator } from "./vault/migration";
 import { StateManager } from "./vault/state";
 import { verifyAllMilestones } from "./vault/evidence";
 import { GoldenEvalRunner, formatEvalSummary } from "./eval/runner";
+import { ProposedManager } from "./vault/proposed";
 export async function runCli(
   argv: string[],
   engine: MexEngine = createDefaultEngine()
@@ -685,6 +686,49 @@ export async function runCli(
       thresholdMrr,
       thresholdLeak,
     });
+  }
+  if (cmd === "review") {
+    const cwd = engine.vault?.cwd || process.cwd();
+    const pm = new ProposedManager(cwd);
+    const acceptIdx = rest.findIndex((r) => r === "--accept");
+    const rejectIdx = rest.findIndex((r) => r === "--reject");
+
+    if (acceptIdx !== -1) {
+      const id = rest[acceptIdx + 1];
+      if (!id) throw new Error("Missing ID for --accept");
+      const accepted = await pm.accept(id);
+      return isJson
+        ? JSON.stringify({ success: true, action: "accepted", decision: accepted }, null, 2)
+        : `✔ Accepted proposed decision "${id}" (${accepted.title}) into active decisions.`;
+    }
+
+    if (rejectIdx !== -1) {
+      const id = rest[rejectIdx + 1];
+      if (!id) throw new Error("Missing ID for --reject");
+      await pm.reject(id);
+      return isJson
+        ? JSON.stringify({ success: true, action: "rejected", id }, null, 2)
+        : `✔ Rejected proposed decision "${id}".`;
+    }
+
+    const proposed = await pm.listProposed();
+    if (isJson) {
+      return JSON.stringify({ count: proposed.length, items: proposed }, null, 2);
+    }
+
+    if (proposed.length === 0) {
+      return "No pending proposed decisions in .vault/proposed/";
+    }
+
+    const lines = [`Proposed Decisions Inbox (${proposed.length} pending):`, ""];
+    for (const item of proposed) {
+      lines.push(`• [${item.draft.decisionId || item.file}] ${item.draft.title || "Untitled"}`);
+      lines.push(`  Confidence: ${((item.confidence || 0) * 100).toFixed(0)}%`);
+      if (item.draft.decision) lines.push(`  Decision: ${item.draft.decision}`);
+      lines.push(`  Accept: mx review --accept ${item.draft.decisionId || item.file.replace(/\.md$/, "")}`);
+      lines.push("");
+    }
+    return lines.join("\n").trimEnd();
   }
 
   throw new Error(`Unknown command: ${cmd}`);
