@@ -38,6 +38,7 @@ import { GoldenEvalRunner, formatEvalSummary } from "./eval/runner";
 import { ProposedManager } from "./vault/proposed";
 import { runDoctorChecks, runLinter } from "./cli/doctor";
 import { SessionRollupManager } from "./vault/rollup";
+import { collectProjectStats, formatStatsOutput } from "./cli/stats";
 export async function runCli(
   argv: string[],
   engine: MexEngine = createDefaultEngine()
@@ -805,6 +806,11 @@ export async function runCli(
       `  Kept ${res.keptSessions.length} active session nodes in .vault/sessions/.`,
       `  00-INDEX.md updated.`,
     ].join("\n");
+  }
+  if (cmd === "stats") {
+    const cwd = engine.vault?.cwd || process.cwd();
+    const stats = await collectProjectStats(cwd);
+    return isJson ? JSON.stringify(stats, null, 2) : formatStatsOutput(stats);
   }
 
   throw new Error(`Unknown command: ${cmd}`);
