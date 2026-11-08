@@ -77,7 +77,7 @@ describe("CLI Config Commands", () => {
     expect(version).toContain("(CLI: mx)");
   });
 
-  test("mx init -y defaults goal to directory name with spaces replaced by underscores", async () => {
+  test("mx init -y derives goal and marks unconfirmed instead of using directory name", async () => {
     const tmpProject = fs.mkdtempSync(path.join(os.tmpdir(), "my test app "));
     let capturedGoal: string | undefined = undefined;
     const mockEngine = {
@@ -94,7 +94,7 @@ describe("CLI Config Commands", () => {
 
     await runCli(["init", "-y"], mockEngine);
     expect(capturedGoal).toBeDefined();
-    expect(capturedGoal).not.toContain(" ");
-    expect(capturedGoal).toContain("_");
+    expect(capturedGoal).toContain("[UNCONFIRMED]");
+    expect(capturedGoal).not.toBe("my_test_app");
   });
 });

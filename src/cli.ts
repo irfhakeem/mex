@@ -16,6 +16,7 @@ import {
   renderInteractiveSummary,
 } from "./ui";
 import { getGlobalConfigPath, getProjectConfigPath, loadConfig } from "./config";
+import { deriveInitialProjectGoal } from "./cli/wizard";
 import {
   installGlobalMex,
   parseHarnessTargets,
@@ -218,8 +219,10 @@ export async function runCli(
       }
     }
 
-    const cwdGoal = path.basename(engine.vault.cwd).replace(/\s+/g, "_");
-    const goal = goalParts.join(" ").trim() || cwdGoal;
+    const derived = deriveInitialProjectGoal(engine.vault.cwd);
+    const goal =
+      goalParts.join(" ").trim() ||
+      (isYes ? `[UNCONFIRMED] ${derived.goal}` : derived.goal);
     const harnesses =
       harnessRaw === "none" ? undefined : parseHarnessTargets(harnessRaw);
 
