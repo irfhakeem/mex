@@ -130,7 +130,18 @@ export async function runCli(
   }
 
   if (cmd === "install") {
-    const res = installGlobalMex();
+    let harnessRaw: string | undefined;
+    for (let i = 0; i < rest.length; i++) {
+      const arg = rest[i];
+      if (arg === "--harness" || arg === "-h") {
+        harnessRaw = rest[i + 1];
+        i += 1;
+      } else if (arg.startsWith("--harness=")) {
+        harnessRaw = arg.slice("--harness=".length);
+      }
+    }
+    const harnesses = harnessRaw ? parseHarnessTargets(harnessRaw) : undefined;
+    const res = installGlobalMex({ harnesses });
     return isJson ? JSON.stringify(res, null, 2) : formatInstallOutput(res);
   }
 

@@ -453,6 +453,7 @@ export function installProjectHarnesses(
 export interface InstallGlobalMexOptions {
   homeDir?: string;
   mexRootDir?: string;
+  harnesses?: HarnessTarget[];
 }
 
 export interface InstallGlobalMexResult {
@@ -491,6 +492,7 @@ export function installGlobalMex(
   const homeDir = opts.homeDir || os.homedir();
   const mexRootDir =
     opts.mexRootDir || path.resolve(import.meta.dir, "..", "..");
+  const harnesses = opts.harnesses ?? ALL_HARNESS_TARGETS;
 
   // 1. Executable wrapper at ~/.local/bin/mx
   const binDir = path.join(homeDir, ".local", "bin");
@@ -513,33 +515,42 @@ export function installGlobalMex(
     "mex",
     "SKILL.md"
   );
-  fs.mkdirSync(path.dirname(globalSkillPath), { recursive: true });
-  fs.writeFileSync(globalSkillPath, buildSkillMarkdown(mexRootDir), "utf8");
+  if (harnesses.includes("antigravity")) {
+    fs.mkdirSync(path.dirname(globalSkillPath), { recursive: true });
+    fs.writeFileSync(globalSkillPath, buildSkillMarkdown(mexRootDir), "utf8");
+  }
 
   // 3. Global harness extensions for OMP and Pi
   const extCode = buildOmpPiExtensionCode(mexRootDir);
-  const ompExtDir = path.join(homeDir, ".omp", "extensions", "mex");
-  fs.mkdirSync(ompExtDir, { recursive: true });
-  fs.writeFileSync(path.join(ompExtDir, "index.ts"), extCode, "utf8");
-  mergeJsonSettingsExtensions(
-    path.join(homeDir, ".omp", "settings.json"),
-    "./extensions/mex"
-  );
+  if (harnesses.includes("omp")) {
+    const ompExtDir = path.join(homeDir, ".omp", "extensions", "mex");
+    fs.mkdirSync(ompExtDir, { recursive: true });
+    fs.writeFileSync(path.join(ompExtDir, "index.ts"), extCode, "utf8");
+    mergeJsonSettingsExtensions(
+      path.join(homeDir, ".omp", "settings.json"),
+      "./extensions/mex"
+    );
+  }
 
-  const piExtDir = path.join(homeDir, ".pi", "extensions", "mex");
-  fs.mkdirSync(piExtDir, { recursive: true });
-  fs.writeFileSync(path.join(piExtDir, "index.ts"), extCode, "utf8");
-  mergeJsonSettingsExtensions(
-    path.join(homeDir, ".pi", "settings.json"),
-    "./extensions/mex"
-  );
+  if (harnesses.includes("pi")) {
+    const piExtDir = path.join(homeDir, ".pi", "extensions", "mex");
+    fs.mkdirSync(piExtDir, { recursive: true });
+    fs.writeFileSync(path.join(piExtDir, "index.ts"), extCode, "utf8");
+    mergeJsonSettingsExtensions(
+      path.join(homeDir, ".pi", "settings.json"),
+      "./extensions/mex"
+    );
+  }
+
   // 4. Global config scaffold at ~/.config/mx/config.json (or XDG_CONFIG_HOME)
   const globalConfigTarget = getGlobalConfigPath(process.env, homeDir);
   const scaffoldRes = scaffoldGlobalConfig(globalConfigTarget);
 
   // 5. Merge MCP into ~/.omp/agent/mcp.json
   const ompMcpPath = path.join(homeDir, ".omp", "agent", "mcp.json");
-  mergeMcpJson(ompMcpPath, mexRootDir);
+  if (harnesses.includes("omp")) {
+    mergeMcpJson(ompMcpPath, mexRootDir);
+  }
 
   return {
     binPath,
