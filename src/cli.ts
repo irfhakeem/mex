@@ -23,6 +23,7 @@ import {
   uninstallGlobalMex,
   uninstallProjectHarnesses,
 } from "./harness/installer";
+import { renderFencedRecallBlock } from "./security/fencing";
 import { createDefaultEngine } from "./mcp";
 import type {
   CompactInput,
@@ -409,6 +410,7 @@ export async function runCli(
     let status: DecisionStatus | "all" | undefined;
     let since: string | undefined;
     let includeSuperseded = false;
+    let fenced = false;
     const positional: string[] = [];
 
     for (let i = 0; i < rest.length; i++) {
@@ -452,6 +454,8 @@ export async function runCli(
         includeSuperseded = true;
       } else if (arg === "--force") {
         force = true;
+      } else if (arg === "--fenced") {
+        fenced = true;
       } else if (arg === "--no-hybrid" || arg === "--dense") {
         hybrid = false;
       } else if (arg === "--hybrid") {
@@ -467,9 +471,9 @@ export async function runCli(
         force,
         includeAllStatuses: includeSuperseded || status === "all",
       });
-      return isJson
-        ? JSON.stringify(res, null, 2)
-        : formatRecallOutput(res, paths.join(", "));
+      if (isJson) return JSON.stringify(res, null, 2);
+      if (fenced) return renderFencedRecallBlock(res);
+      return formatRecallOutput(res, paths.join(", "));
     }
 
     const query = positional[0] || "";
@@ -485,7 +489,9 @@ export async function runCli(
       budget: budgetTokens,
       includeSuperseded,
     });
-    return isJson ? JSON.stringify(res, null, 2) : formatRecallOutput(res, query);
+    if (isJson) return JSON.stringify(res, null, 2);
+    if (fenced) return renderFencedRecallBlock(res);
+    return formatRecallOutput(res, query);
   }
 
   if (cmd === "reindex") {
