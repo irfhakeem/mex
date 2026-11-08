@@ -170,14 +170,14 @@ If you no longer need MEX and want to completely clean your machine and projects
 ### Options & Flags
 | Command / Flag | What It Cleans |
 | --- | --- |
-| `mx uninstall --global` | Removes `~/.local/bin/mx`, `~/.agents/skills/mx`, extensions, and removes MCP server. |
+| `mx uninstall --global` | Removes `~/.local/bin/mx`, `~/.agents/skills/mex`, extensions, and removes MCP server. |
 | `mx uninstall --project` | Cleans harness adapters, `.mcp.json`, and strips marker blocks from `AGENTS.md` and `CLAUDE.md`. |
 | `mx uninstall --project --purge-vault` | Also permanently deletes the `.vault/` directory from the current project. |
 | `mx uninstall --all` | Cleans both global setup and current project (without deleting `.vault/` unless `--purge-vault` is added). |
 
 ---
 
-## 6. Running Tests
+## 7. Running Tests
 
 ```bash
 bun test
