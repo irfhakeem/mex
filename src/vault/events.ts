@@ -13,7 +13,7 @@ import type {
 import { DecisionManager } from "./decisions";
 import { StateManager } from "./state";
 import { InvariantsManager } from "./invariants";
-
+import { withFileLock } from "./lock";
 export type { MexEvent, MexEventType };
 
 export class EventLogManager {
@@ -67,55 +67,10 @@ export class EventLogManager {
   }
 
   private async withFileLock<T>(filePath: string, fn: () => Promise<T>): Promise<T> {
-    const run = async () => {
-      const lockPath = `${filePath}.lock`;
-      const maxRetries = 100;
-      const retryDelay = 20;
-
-      let handle: fs.promises.FileHandle | null = null;
-      for (let i = 0; i < maxRetries; i++) {
-        try {
-          handle = await fs.promises.open(lockPath, "wx");
-          break;
-        } catch (err: unknown) {
-          const isExist =
-            typeof err === "object" &&
-            err !== null &&
-            "code" in err &&
-            err.code === "EEXIST";
-          if (isExist) {
-            try {
-              const stat = await fs.promises.stat(lockPath);
-              if (Date.now() - stat.mtimeMs > 5000) {
-                await fs.promises.unlink(lockPath).catch(() => {});
-              }
-            } catch {
-              // ignore stat error
-            }
-            const { promise: delayPromise, resolve: delayResolve } =
-              Promise.withResolvers<void>();
-            setTimeout(delayResolve, retryDelay);
-            await delayPromise;
-          } else {
-            throw err;
-          }
-        }
-      }
-      if (!handle) {
-        throw new Error(
-          `Failed to acquire lock for ${filePath} after ${maxRetries} retries`
-        );
-      }
-
-      try {
-        return await fn();
-      } finally {
-        await handle.close().catch(() => {});
-        await fs.promises.unlink(lockPath).catch(() => {});
-      }
-    };
-
-    const next = this.lockQueue.then(run, run);
+    const next = this.lockQueue.then(
+      () => withFileLock(filePath, fn),
+      () => withFileLock(filePath, fn)
+    );
     this.lockQueue = next;
     return next as Promise<T>;
   }

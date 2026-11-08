@@ -1,6 +1,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import type { MexConfig, ProjectState, StateMilestone } from "../types";
+import { withFileLock } from "./lock";
 
 export type { ProjectState, StateMilestone };
 
@@ -273,7 +274,9 @@ export class StateManager {
     }
     const content = serializeStateMarkdown(state);
     await fs.promises.mkdir(this.vaultDir, { recursive: true });
-    await fs.promises.writeFile(this.statePath, content, "utf8");
+    await withFileLock(this.statePath, async () => {
+      await fs.promises.writeFile(this.statePath, content, "utf8");
+    });
   }
 
   lintState(content?: string): { valid: boolean; errors: string[]; lineCount: number } {
