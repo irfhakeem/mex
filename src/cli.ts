@@ -37,6 +37,7 @@ import { verifyAllMilestones } from "./vault/evidence";
 import { GoldenEvalRunner, formatEvalSummary } from "./eval/runner";
 import { ProposedManager } from "./vault/proposed";
 import { runDoctorChecks, runLinter } from "./cli/doctor";
+import { SessionRollupManager } from "./vault/rollup";
 export async function runCli(
   argv: string[],
   engine: MexEngine = createDefaultEngine()
@@ -784,6 +785,26 @@ export async function runCli(
       }
     }
     return lines.join("\n");
+  }
+  if (cmd === "rollup") {
+    const cwd = engine.vault?.cwd || process.cwd();
+    const rm = new SessionRollupManager(cwd);
+    const keepIdx = rest.findIndex((r) => r === "--keep");
+    const rawKeep = keepIdx !== -1 && rest[keepIdx + 1] ? Number.parseInt(rest[keepIdx + 1], 10) : 5;
+    const keepRecent = Number.isFinite(rawKeep) && rawKeep > 0 ? rawKeep : 5;
+    const res = await rm.rollup({ keepRecent });
+    if (isJson) {
+      return JSON.stringify(res, null, 2);
+    }
+    if (res.archivedSessions.length === 0) {
+      return `No sessions needed rollup (kept ${res.keptSessions.length} sessions).`;
+    }
+    return [
+      `✔ Rolled up ${res.archivedSessions.length} sessions into milestone ${res.milestoneId}.`,
+      `  Milestone file: ${res.milestonePath}`,
+      `  Kept ${res.keptSessions.length} active session nodes in .vault/sessions/.`,
+      `  00-INDEX.md updated.`,
+    ].join("\n");
   }
 
   throw new Error(`Unknown command: ${cmd}`);
