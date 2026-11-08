@@ -36,6 +36,7 @@ import { StateManager } from "./vault/state";
 import { verifyAllMilestones } from "./vault/evidence";
 import { GoldenEvalRunner, formatEvalSummary } from "./eval/runner";
 import { ProposedManager } from "./vault/proposed";
+import { runDoctorChecks, runLinter } from "./cli/doctor";
 export async function runCli(
   argv: string[],
   engine: MexEngine = createDefaultEngine()
@@ -729,6 +730,60 @@ export async function runCli(
       lines.push("");
     }
     return lines.join("\n").trimEnd();
+  }
+  if (cmd === "doctor") {
+    const cwd = engine.vault?.cwd || process.cwd();
+    const report = await runDoctorChecks(cwd);
+    if (!report.passed) {
+      process.exitCode = 1;
+    }
+    if (isJson) {
+      return JSON.stringify(report, null, 2);
+    }
+    const lines = [
+      report.passed ? "✔ mx doctor: all checks passed." : "✖ mx doctor: issues detected.",
+      `  Checks executed: ${report.checksRan}`,
+    ];
+    if (report.failures.length > 0) {
+      lines.push("", "Failures:");
+      for (const f of report.failures) {
+        lines.push(`  • [${f.check}] ${f.message}`);
+      }
+    }
+    if (report.warnings.length > 0) {
+      lines.push("", "Warnings:");
+      for (const w of report.warnings) {
+        lines.push(`  • [${w.check}] ${w.message}`);
+      }
+    }
+    return lines.join("\n");
+  }
+
+  if (cmd === "lint") {
+    const cwd = engine.vault?.cwd || process.cwd();
+    const report = await runLinter(cwd);
+    if (!report.valid) {
+      process.exitCode = 1;
+    }
+    if (isJson) {
+      return JSON.stringify(report, null, 2);
+    }
+    const lines = [
+      report.valid ? "✔ mx lint: all schema checks passed." : "✖ mx lint: violations found.",
+    ];
+    if (report.errors.length > 0) {
+      lines.push("", "Errors:");
+      for (const e of report.errors) {
+        lines.push(`  • ${e}`);
+      }
+    }
+    if (report.warnings.length > 0) {
+      lines.push("", "Warnings:");
+      for (const w of report.warnings) {
+        lines.push(`  • ${w}`);
+      }
+    }
+    return lines.join("\n");
   }
 
   throw new Error(`Unknown command: ${cmd}`);
