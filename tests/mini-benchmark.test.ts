@@ -25,14 +25,19 @@ describe("MEX Baseline Mini-Benchmark & Logical Correctness Test", () => {
 
     // Session 1: Initial decision using Radix-Vue
     const tS01Start = performance.now();
+    await engine.recordDecision({
+      decisionId: "D-009",
+      title: "Use Radix-Vue primitives",
+      status: "active",
+      decision: "Use Radix-Vue primitives directly for all inputs and buttons",
+      rationale: "Unstyled and flexible",
+      paths: ["src/components/Form.vue"],
+    });
     await engine.compact({
       title: "UI Direction Initial: Radix-Vue",
       slug: "ui-radix-vue",
       summary: "Adopted Radix-Vue primitives for form components across SPA.",
-      decisions: [
-        "Use Radix-Vue primitives directly for all inputs and buttons",
-        "Theme styling using custom Tailwind tokens",
-      ],
+      decisions: [],
       open_tasks: ["Refactor forms to Radix-Vue"],
       tags: ["frontend", "ui", "radix-vue"],
       files_touched: ["src/components/Form.vue", "src/styles/tailwind.css"],
@@ -41,14 +46,21 @@ describe("MEX Baseline Mini-Benchmark & Logical Correctness Test", () => {
 
     // Session 2: Decision reversed / superseded! Moved to shadcn-vue
     const tS02Start = performance.now();
+    await engine.recordDecision({
+      decisionId: "D-014",
+      title: "Use official shadcn-vue primitives",
+      status: "active",
+      supersedes: ["D-009"],
+      decision: "Supersede Radix-Vue: Use official shadcn-vue primitives for all form controls",
+      rationale: "Pre-styled Tailwind variants with Radix accessibility",
+      paths: ["src/components/ui/button.vue"],
+    });
+    await engine.vault.decisionManager.supersedeDecision("D-009", "D-014");
     await engine.compact({
       title: "UI Redesign: Move to shadcn-vue",
       slug: "ui-shadcn-vue",
       summary: "Migrated away from raw Radix-Vue to official shadcn-vue primitives.",
-      decisions: [
-        "Supersede Radix-Vue: Use official shadcn-vue primitives for all form controls",
-        "Adopt shadcn-vue CLI components in src/components/ui",
-      ],
+      decisions: [],
       open_tasks: ["Port existing forms to shadcn-vue"],
       tags: ["frontend", "ui", "shadcn-vue"],
       files_touched: ["src/components/ui/button.vue", "src/components/ui/input.vue"],
@@ -57,20 +69,32 @@ describe("MEX Baseline Mini-Benchmark & Logical Correctness Test", () => {
 
     // Session 3: Add Rate Limiting & Auth
     const tS03Start = performance.now();
+    await engine.recordDecision({
+      decisionId: "D-015",
+      title: "JWT Authentication with 15-minute expiry",
+      status: "active",
+      decision: "Use HMAC SHA-256 JWT tokens with 15-minute expiry",
+      rationale: "Stateless security with short lived tokens",
+      paths: ["src/middleware/auth.ts"],
+    });
+    await engine.recordDecision({
+      decisionId: "D-016",
+      title: "Token bucket rate limiting rules",
+      status: "active",
+      decision: "Enforce token bucket rate limiting: 100 requests per minute per IP",
+      rationale: "DDoS and scraping protection",
+      paths: ["src/middleware/ratelimit.ts"],
+    });
     await engine.compact({
       title: "Security: JWT Auth & Rate Limiting",
       slug: "security-auth-ratelimit",
       summary: "Implemented JWT authentication guard and token bucket rate limiting middleware.",
-      decisions: [
-        "Use HMAC SHA-256 JWT tokens with 15-minute expiry",
-        "Enforce token bucket rate limiting: 100 requests per minute per IP",
-      ],
+      decisions: [],
       open_tasks: ["Add Redis backing for rate limiter"],
       tags: ["security", "auth", "ratelimit"],
       files_touched: ["src/middleware/auth.ts", "src/middleware/ratelimit.ts"],
     });
     const s03DurationMs = performance.now() - tS03Start;
-
     // 1. Measure Bootstrap Size
     const bootstrapRes = await engine.bootstrap();
     const rawBootstrapText = [
@@ -87,7 +111,7 @@ describe("MEX Baseline Mini-Benchmark & Logical Correctness Test", () => {
       {
         q: "What UI component library should be used for forms?",
         expectedKeyword: "shadcn-vue",
-        forbiddenKeyword: "radix-vue",
+        forbiddenDecisionId: "D-009",
       },
       {
         q: "What is the token expiration time for auth?",
@@ -121,17 +145,24 @@ describe("MEX Baseline Mini-Benchmark & Logical Correctness Test", () => {
         recallHitsFound++;
       }
 
-      // Check if forbidden (superseded) content is returned as relevant
-      if (testQuery.forbiddenKeyword && allHitText.toLowerCase().includes(testQuery.forbiddenKeyword.toLowerCase())) {
+      // Check if forbidden (superseded) decision is returned as relevant
+      if (
+        testQuery.forbiddenDecisionId &&
+        recallRes.hits.some(
+          (h) =>
+            h.decisionId === testQuery.forbiddenDecisionId ||
+            h.chunk.decisionId === testQuery.forbiddenDecisionId ||
+            h.chunk.status === "superseded"
+        )
+      ) {
         supersededLeaks++;
       }
     }
-
     const avgRecallLatencyMs = totalRecallLatencyMs / queries.length;
     const avgHitTokens = hitTokens.reduce((a, b) => a + b, 0) / hitTokens.length;
 
     // Output Data-Driven Baseline Report
-    console.log("=== MEX BASELINE BENCHMARK REPORT ===");
+    console.log("=== MEX POST-HARDENING BENCHMARK REPORT ===");
     console.log(`Init Duration: ${initDurationMs.toFixed(2)} ms`);
     console.log(`Avg Compact Duration: ${((s01DurationMs + s02DurationMs + s03DurationMs) / 3).toFixed(2)} ms`);
     console.log(`Avg Recall Latency: ${avgRecallLatencyMs.toFixed(2)} ms`);

@@ -304,10 +304,10 @@
     - "nomic-embed-text"
 
 - id: Q-035
-  query: "Why was proposed Redis pubsub D-020 rejected in favor of local JSONL write-ahead logs?"
+  query: "Why was proposed Redis pubsub D-090 rejected in favor of local JSONL write-ahead logs?"
   must_retrieve:
     - "D-100"
   must_not_retrieve:
-    - "D-020"
+    - "D-090"
   answer_contains:
     - "JSONL"

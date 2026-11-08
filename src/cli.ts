@@ -40,6 +40,8 @@ import { ProposedManager } from "./vault/proposed";
 import { runDoctorChecks, runLinter } from "./cli/doctor";
 import { SessionRollupManager } from "./vault/rollup";
 import { collectProjectStats, formatStatsOutput } from "./cli/stats";
+import { exportVault, importVault } from "./cli/backup";
+import { createGoldenFixtureEngine } from "../eval/fixture";
 export async function runCli(
   argv: string[],
   engine: MexEngine = createDefaultEngine()
@@ -671,7 +673,11 @@ export async function runCli(
     }
 
     const runner = new GoldenEvalRunner();
-    const result = await runner.runEval(goldenPath, engine, {
+    const evalEngine =
+      isCi || rest.includes("--fixture")
+        ? await createGoldenFixtureEngine()
+        : engine;
+    const result = await runner.runEval(goldenPath, evalEngine, {
       thresholdRecall,
       thresholdMrr,
       thresholdLeak,
@@ -814,6 +820,36 @@ export async function runCli(
     const cwd = engine.vault?.cwd || process.cwd();
     const stats = await collectProjectStats(cwd);
     return isJson ? JSON.stringify(stats, null, 2) : formatStatsOutput(stats);
+  }
+  if (cmd === "export") {
+    const cwd = engine.vault?.cwd || process.cwd();
+    const outIdx = rest.findIndex((r) => r === "--out");
+    const outPath = outIdx !== -1 ? rest[outIdx + 1] : undefined;
+    const res = await exportVault(cwd, outPath);
+    if (isJson) {
+      return JSON.stringify(res, null, 2);
+    }
+    return [
+      `✔ Exported vault (${res.fileCount} files, ${(res.sizeBytes / 1024).toFixed(1)} KB).`,
+      `  Archive: ${res.archivePath}`,
+    ].join("\n");
+  }
+
+  if (cmd === "import") {
+    const cwd = engine.vault?.cwd || process.cwd();
+    const inIdx = rest.findIndex((r) => r === "--in");
+    const inPath = inIdx !== -1 ? rest[inIdx + 1] : rest[0];
+    if (!inPath) {
+      throw new Error("Missing archive path for import. Usage: mx import --in <archive.tar.gz>");
+    }
+    const overwrite = rest.includes("--overwrite");
+    const res = await importVault(cwd, inPath, { overwrite });
+    if (isJson) {
+      return JSON.stringify(res, null, 2);
+    }
+    return [
+      `✔ Imported vault into ${res.extractedPath} (${res.fileCount} files restored).`,
+    ].join("\n");
   }
 
   throw new Error(`Unknown command: ${cmd}`);

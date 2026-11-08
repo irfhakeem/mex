@@ -239,7 +239,18 @@ export function calculateReciprocalRank(hits: RecallHit[], targets: string[]): n
 
 export function checkSupersededLeak(hits: RecallHit[], forbidden: string[]): boolean {
   if (forbidden.length === 0) return false;
-  return hits.some((h) => forbidden.some((bad) => matchesHit(h, bad)));
+  return hits.some((h) =>
+    forbidden.some((bad) => {
+      const norm = bad.toLowerCase().trim();
+      if (h.decisionId?.toLowerCase() === norm) return true;
+      if (h.chunk?.decisionId?.toLowerCase() === norm) return true;
+      if (h.chunk?.id?.toLowerCase() === norm) return true;
+      if (h.chunk?.filePath?.toLowerCase().includes(norm)) return true;
+      if (h.chunk?.sourcePath?.toLowerCase().includes(norm)) return true;
+      if (h.chunk?.title?.toLowerCase() === norm) return true;
+      return false;
+    })
+  );
 }
 
 export function calculateMedian(numbers: number[]): number {
