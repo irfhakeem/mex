@@ -6,6 +6,8 @@ import type { CompactInput, RecallQuery } from "./types";
 import { ProviderEmbedder } from "./vector/embedder";
 import { EventLogManager } from "./vault/events";
 import { QdrantVectorStore } from "./vector/qdrant";
+import { SqliteVectorStore } from "./vector/sqlite-store";
+import * as path from "node:path";
 
 export interface JsonRpcRequest {
   jsonrpc: "2.0";
@@ -50,11 +52,14 @@ export function createDefaultEngine(
     apiKey: cfg.embeddingApiKey,
     ollamaBaseUrl: cfg.ollamaBaseUrl,
   });
-  const vectorStore = new QdrantVectorStore({
-    url: cfg.qdrantUrl,
-    collection: cfg.qdrantCollection,
-    apiKey: cfg.qdrantApiKey,
-  });
+  const vectorStore =
+    cfg.vectorBackend === "qdrant"
+      ? new QdrantVectorStore({
+          url: cfg.qdrantUrl,
+          collection: cfg.qdrantCollection,
+          apiKey: cfg.qdrantApiKey,
+        })
+      : new SqliteVectorStore(path.join(cfg.cwd, ".vault", "vector.db"));
   return new MexEngine({
     cwd: cfg.cwd,
     projectId: cfg.projectId,

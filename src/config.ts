@@ -205,5 +205,12 @@ export function loadConfig(
       projectConfig?.qdrantApiKey,
       globalConfig?.qdrantApiKey
     ),
+    vectorBackend:
+      (pickString(
+        env.VECTOR_BACKEND,
+        env.VECTOR_STORE,
+        projectConfig?.vectorBackend,
+        globalConfig?.vectorBackend
+      ) as "sqlite" | "qdrant" | undefined) || "sqlite",
   };
 }

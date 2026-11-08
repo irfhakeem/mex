@@ -34,6 +34,7 @@ export interface MexConfig {
   qdrantUrl: string;
   qdrantCollection: string;
   qdrantApiKey?: string;
+  vectorBackend?: "sqlite" | "qdrant";
 }
 
 export interface MexConfigFile {
@@ -46,6 +47,7 @@ export interface MexConfigFile {
   qdrantUrl?: string;
   qdrantCollection?: string;
   qdrantApiKey?: string;
+  vectorBackend?: "sqlite" | "qdrant";
 }
 
 export interface SessionFrontmatter {
