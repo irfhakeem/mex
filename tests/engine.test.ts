@@ -73,7 +73,10 @@ describe("MexEngine & Dual-Mode ProviderEmbedder", () => {
       expect(String(url)).toBe("http://localhost:11434/api/embed");
       const body = JSON.parse(String(init?.body));
       expect(body.model).toBe("nomic-embed-text");
-      expect(body.input).toEqual(["chunk-1", "chunk-2"]);
+      expect(body.input).toEqual([
+        "search_document: chunk-1",
+        "search_document: chunk-2",
+      ]);
       return new Response(
         JSON.stringify({
           embeddings: [

@@ -294,6 +294,20 @@ describe("Multi-Harness Project Initializer & Global Installer", () => {
     expect(fs.existsSync(ompExt)).toBe(true);
     expect(fs.existsSync(piExt)).toBe(true);
   });
+  test("installGlobalMex with harnesses: ['omp'] installs only OMP extension and skips Pi", () => {
+    const fakeHome = fs.mkdtempSync(path.join(os.tmpdir(), "mx-omp-only-"));
+    const res = installGlobalMex({
+      homeDir: fakeHome,
+      mexRootDir: "/opt/mex",
+      harnesses: ["omp"],
+    });
+
+    const ompExt = path.join(fakeHome, ".omp", "extensions", "mex", "index.ts");
+    const piExt = path.join(fakeHome, ".pi", "extensions", "mex", "index.ts");
+    expect(fs.existsSync(ompExt)).toBe(true);
+    expect(fs.existsSync(piExt)).toBe(false);
+    expect(fs.existsSync(res.ompMcpPath)).toBe(true);
+  });
 
   test("extension code guards session_compact to only run when .vault/00-INDEX.md exists", () => {
     const extensionCode = buildOmpPiExtensionCode("/opt/mex");

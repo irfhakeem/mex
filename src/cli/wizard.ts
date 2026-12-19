@@ -1,5 +1,38 @@
+import * as fs from "node:fs";
+import * as path from "node:path";
 import * as readline from "node:readline";
 import type { EmbeddingProvider, MexConfig } from "../types";
+
+export function deriveInitialProjectGoal(cwd: string): { goal: string; unconfirmed: boolean } {
+  const pkgPath = path.join(cwd, "package.json");
+  if (fs.existsSync(pkgPath)) {
+    try {
+      const raw = fs.readFileSync(pkgPath, "utf8");
+      const parsed = JSON.parse(raw);
+      if (typeof parsed.description === "string" && parsed.description.trim().length > 0) {
+        return { goal: parsed.description.trim(), unconfirmed: true };
+      }
+    } catch {}
+  }
+
+  const readmePath = path.join(cwd, "README.md");
+  if (fs.existsSync(readmePath)) {
+    try {
+      const raw = fs.readFileSync(readmePath, "utf8");
+      const lines = raw.split("\n").map((l) => l.trim()).filter(Boolean);
+      for (const line of lines) {
+        if (!line.startsWith("#") && !line.startsWith("!") && !line.startsWith("[") && line.length > 10) {
+          return { goal: line, unconfirmed: true };
+        }
+      }
+    } catch {}
+  }
+
+  return {
+    goal: "Maintain project architecture, prevent context drift, and track technical decisions",
+    unconfirmed: true,
+  };
+}
 
 export function sanitizeCollectionName(raw: string): string {
   const cleaned = raw

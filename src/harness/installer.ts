@@ -109,21 +109,66 @@ export function buildOmpPiExtensionCode(mexRootDir: string): string {
     "",
     `const MEX_CLI = ${JSON.stringify(path.join(mexRootDir, "src", "cli.ts"))};`,
     "",
-    "function readVaultStatus(cwd: string): { latest: string; bootstrapText: string } | null {",
-    '  const indexPath = path.join(cwd, ".vault", "00-INDEX.md");',
+    "function estimateTokens(text: string): number {",
+    "  return Math.ceil(text.length / 4);",
+    "}",
+    "",
+    "function assembleLayer0(stateRaw: string, invariantsRaw: string, budgetTokens = 1500): string {",
+    '  const marker = "<!-- [TRUNCATED to fit budget] -->";',
+    "  const parts: string[] = [];",
+    "  if (stateRaw.trim()) parts.push(stateRaw.trim());",
+    "  if (invariantsRaw.trim()) parts.push(invariantsRaw.trim());",
+    '  const fullContent = `<mex_layer_0>\\n${parts.join("\\n\\n")}\\n</mex_layer_0>`;',
+    "  if (estimateTokens(fullContent) <= budgetTokens) {",
+    "    return fullContent;",
+    "  }",
+    "  const maxChars = budgetTokens * 4;",
+    '  const prefix = "<mex_layer_0>\\n";',
+    '  const suffix = `\\n\\n${marker}\\n</mex_layer_0>`;',
+    "  const available = Math.max(0, maxChars - prefix.length - suffix.length);",
+    '  const truncatedBody = parts.join("\\n\\n").slice(0, available);',
+    "  return `${prefix}${truncatedBody}${suffix}`;",
+    "}",
+    "",
+    "function fetchLayer0(cwd: string, budgetTokens = 1500): string | null {",
+    "  try {",
+    '    const res = spawnSync("bun", ["run", MEX_CLI, "bootstrap", "--layer0", "--budget", String(budgetTokens)], {',
+    "      cwd,",
+    '      encoding: "utf8",',
+    "      timeout: 5000,",
+    "    });",
+    '    if (res.status === 0 && res.stdout && res.stdout.includes("<mex_layer_0>")) {',
+    "      return res.stdout.trim();",
+    "    }",
+    "  } catch {",
+    "    // Fall back to direct file read",
+    "  }",
+    "  return null;",
+    "}",
+    "",
+    "function readVaultStatus(cwd: string): { latest: string; bootstrapText: string; layer0Text: string } | null {",
+    '  const vaultDir = path.join(cwd, ".vault");',
+    '  const indexPath = path.join(vaultDir, "00-INDEX.md");',
     "  if (!fs.existsSync(indexPath)) return null;",
     '  const indexRaw = fs.readFileSync(indexPath, "utf8");',
     "  const match = indexRaw.match(/latest_session:\\s*\"?\\[\\[([^\\]\"]+)\\]\\]\"?/);",
     '  const latestStem = match ? match[1] : "init";',
     '  const latestId = latestStem.split("-").slice(0, 4).join("-") || latestStem;',
-    '  let latestSessionRaw = "";',
-    '  const sessionFile = path.join(cwd, ".vault", "sessions", `${latestStem}.md`);',
-    "  if (fs.existsSync(sessionFile)) {",
-    '    latestSessionRaw = fs.readFileSync(sessionFile, "utf8");',
+    "  let layer0Text = fetchLayer0(cwd, 1500);",
+    "  if (!layer0Text) {",
+    '    const statePath = path.join(vaultDir, "STATE.md");',
+    '    const invariantsPath = path.join(vaultDir, "INVARIANTS.md");',
+    '    let stateRaw = fs.existsSync(statePath) ? fs.readFileSync(statePath, "utf8") : "";',
+    "    if (!stateRaw.trim()) {",
+    "      stateRaw = indexRaw;",
+    "    }",
+    '    const invariantsRaw = fs.existsSync(invariantsPath) ? fs.readFileSync(invariantsPath, "utf8") : "";',
+    "    layer0Text = assembleLayer0(stateRaw, invariantsRaw, 1500);",
     "  }",
     "  return {",
     "    latest: latestId,",
-    '    bootstrapText: `[MEX AUTO-BOOTSTRAP CONTEXT]\\n${indexRaw}\\n${latestSessionRaw}`,',
+    "    bootstrapText: layer0Text,",
+    "    layer0Text,",
     "  };",
     "}",
     "",
@@ -142,15 +187,40 @@ export function buildOmpPiExtensionCode(mexRootDir: string): string {
     '    ctx.ui.setStatus("mex", label);',
     "  };",
     "",
-    '  pi.on("session_start", (_event: unknown, ctx: any) => {',
+    "  const injectLayer0 = (event: any, ctx: any) => {",
+    "    const cwd = ctx?.cwd || process.cwd();",
+    "    const st = readVaultStatus(cwd);",
+    "    if (!st || !st.layer0Text) return undefined;",
+    "    const base = Array.isArray(event?.systemPrompt)",
+    "      ? event.systemPrompt",
+    '      : typeof event?.systemPrompt === "string"',
+    "      ? [event.systemPrompt]",
+    "      : [];",
+    "    if (",
+    "      base.some(",
+    '        (s: string) => typeof s === "string" && (s.includes("<mex_layer_0>") || s.includes("[MEX AUTO-BOOTSTRAP CONTEXT]"))',
+    "      )",
+    "    ) {",
+    "      return undefined;",
+    "    }",
+    "    return { systemPrompt: [...base, st.layer0Text] };",
+    "  };",
+    "",
+    '  pi.on("session_start", (event: any, ctx: any) => {',
     "    syncStatus(ctx);",
+    "    return injectLayer0(event, ctx);",
     "  });",
-    '  pi.on("session_compact", (_event: unknown, ctx: any) => {',
+    "",
+    '  pi.on("before_agent_start", (event: any, ctx: any) => {',
+    "    return injectLayer0(event, ctx);",
+    "  });",
+    "",
+    "  const handlePreCompact = (_event: unknown, ctx: any) => {",
     "    const cwd = ctx?.cwd || process.cwd();",
     '    const indexPath = path.join(cwd, ".vault", "00-INDEX.md");',
     "    if (!fs.existsSync(indexPath)) return;",
     "    try {",
-    '      spawnSync("bun", ["run", MEX_CLI, "compact"], {',
+    '      spawnSync("bun", ["run", MEX_CLI, "compact", "--from-events"], {',
     "        cwd,",
     '        encoding: "utf8",',
     "        timeout: 15000,",
@@ -159,18 +229,13 @@ export function buildOmpPiExtensionCode(mexRootDir: string): string {
     "    } catch {",
     "      // Fail soft",
     "    }",
-    "  });",
+    "  };",
     "",
-    '  pi.on("before_agent_start", (event: any, ctx: any) => {',
-    "    const cwd = ctx?.cwd || process.cwd();",
-    "    const st = readVaultStatus(cwd);",
-    "    if (!st) return undefined;",
-    "    const base = Array.isArray(event?.systemPrompt) ? event.systemPrompt : [];",
-    '    if (base.some((s: string) => typeof s === "string" && s.includes("[MEX AUTO-BOOTSTRAP CONTEXT]"))) {',
-    "      return undefined;",
-    "    }",
-    "    return { systemPrompt: [...base, st.bootstrapText] };",
-    "  });",
+    '  pi.on("session_compact", handlePreCompact);',
+    '  pi.on("pre_compact", handlePreCompact);',
+    '  pi.on("pre-compact", handlePreCompact);',
+    '  pi.on("pre_summary", handlePreCompact);',
+    '  pi.on("pre-summary", handlePreCompact);',
     "",
     '  const commandHandler = (args: string, ctx: any) => {',
     "    const cwd = ctx?.cwd || process.cwd();",
@@ -388,6 +453,7 @@ export function installProjectHarnesses(
 export interface InstallGlobalMexOptions {
   homeDir?: string;
   mexRootDir?: string;
+  harnesses?: HarnessTarget[];
 }
 
 export interface InstallGlobalMexResult {
@@ -426,6 +492,7 @@ export function installGlobalMex(
   const homeDir = opts.homeDir || os.homedir();
   const mexRootDir =
     opts.mexRootDir || path.resolve(import.meta.dir, "..", "..");
+  const harnesses = opts.harnesses ?? ALL_HARNESS_TARGETS;
 
   // 1. Executable wrapper at ~/.local/bin/mx
   const binDir = path.join(homeDir, ".local", "bin");
@@ -448,33 +515,42 @@ export function installGlobalMex(
     "mex",
     "SKILL.md"
   );
-  fs.mkdirSync(path.dirname(globalSkillPath), { recursive: true });
-  fs.writeFileSync(globalSkillPath, buildSkillMarkdown(mexRootDir), "utf8");
+  if (harnesses.includes("antigravity")) {
+    fs.mkdirSync(path.dirname(globalSkillPath), { recursive: true });
+    fs.writeFileSync(globalSkillPath, buildSkillMarkdown(mexRootDir), "utf8");
+  }
 
   // 3. Global harness extensions for OMP and Pi
   const extCode = buildOmpPiExtensionCode(mexRootDir);
-  const ompExtDir = path.join(homeDir, ".omp", "extensions", "mex");
-  fs.mkdirSync(ompExtDir, { recursive: true });
-  fs.writeFileSync(path.join(ompExtDir, "index.ts"), extCode, "utf8");
-  mergeJsonSettingsExtensions(
-    path.join(homeDir, ".omp", "settings.json"),
-    "./extensions/mex"
-  );
+  if (harnesses.includes("omp")) {
+    const ompExtDir = path.join(homeDir, ".omp", "extensions", "mex");
+    fs.mkdirSync(ompExtDir, { recursive: true });
+    fs.writeFileSync(path.join(ompExtDir, "index.ts"), extCode, "utf8");
+    mergeJsonSettingsExtensions(
+      path.join(homeDir, ".omp", "settings.json"),
+      "./extensions/mex"
+    );
+  }
 
-  const piExtDir = path.join(homeDir, ".pi", "extensions", "mex");
-  fs.mkdirSync(piExtDir, { recursive: true });
-  fs.writeFileSync(path.join(piExtDir, "index.ts"), extCode, "utf8");
-  mergeJsonSettingsExtensions(
-    path.join(homeDir, ".pi", "settings.json"),
-    "./extensions/mex"
-  );
+  if (harnesses.includes("pi")) {
+    const piExtDir = path.join(homeDir, ".pi", "extensions", "mex");
+    fs.mkdirSync(piExtDir, { recursive: true });
+    fs.writeFileSync(path.join(piExtDir, "index.ts"), extCode, "utf8");
+    mergeJsonSettingsExtensions(
+      path.join(homeDir, ".pi", "settings.json"),
+      "./extensions/mex"
+    );
+  }
+
   // 4. Global config scaffold at ~/.config/mx/config.json (or XDG_CONFIG_HOME)
   const globalConfigTarget = getGlobalConfigPath(process.env, homeDir);
   const scaffoldRes = scaffoldGlobalConfig(globalConfigTarget);
 
   // 5. Merge MCP into ~/.omp/agent/mcp.json
   const ompMcpPath = path.join(homeDir, ".omp", "agent", "mcp.json");
-  mergeMcpJson(ompMcpPath, mexRootDir);
+  if (harnesses.includes("omp")) {
+    mergeMcpJson(ompMcpPath, mexRootDir);
+  }
 
   return {
     binPath,

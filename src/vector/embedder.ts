@@ -1,5 +1,33 @@
 import { createHash } from "node:crypto";
 import type { EmbedderPort, EmbeddingProvider } from "../types";
+import { redactSecrets } from "../security/redactor";
+
+export function formatEmbeddingInput(
+  provider: EmbeddingProvider,
+  model: string,
+  text: string,
+  purpose: "document" | "query" = "document"
+): string {
+  if (model.toLowerCase().includes("nomic")) {
+    const prefix =
+      purpose === "document" ? "search_document: " : "search_query: ";
+    if (text.startsWith(prefix)) {
+      return text;
+    }
+    return `${prefix}${text}`;
+  }
+  return text;
+}
+
+export function computeContentHash(
+  model: string,
+  version: number,
+  text: string
+): string {
+  return createHash("sha256")
+    .update(`${model}:v${version}:${text}`)
+    .digest("hex");
+}
 
 export interface ProviderEmbedderOptions {
   provider: EmbeddingProvider;
@@ -11,8 +39,8 @@ export interface ProviderEmbedderOptions {
 
 export class ProviderEmbedder implements EmbedderPort {
   readonly dimensions: number;
-  private readonly provider: EmbeddingProvider;
-  private readonly model: string;
+  readonly model: string;
+  readonly provider: EmbeddingProvider;
   private readonly apiKey: string;
   private readonly ollamaBaseUrl: string;
   private readonly fetchFn: typeof fetch;
@@ -31,16 +59,24 @@ export class ProviderEmbedder implements EmbedderPort {
     this.fetchFn = fetchFn;
   }
 
-  async embedBatch(texts: string[]): Promise<number[][]> {
+  async embedBatch(
+    texts: string[],
+    purpose: "document" | "query" = "document"
+  ): Promise<number[][]> {
     if (texts.length === 0) return [];
 
+    const sanitized = texts.map((t) => redactSecrets(t).sanitized);
+    const formatted = sanitized.map((t) =>
+      formatEmbeddingInput(this.provider, this.model, t, purpose)
+    );
+
     if (this.provider === "ollama") {
-      return this.embedOllama(texts);
+      return this.embedOllama(formatted);
     }
     if (this.provider === "gemini") {
-      return this.embedGemini(texts);
+      return this.embedGemini(formatted);
     }
-    return this.embedOpenAI(texts);
+    return this.embedOpenAI(formatted);
   }
 
   private async embedOllama(texts: string[]): Promise<number[][]> {
@@ -133,13 +169,18 @@ export { ProviderEmbedder as CloudEmbedder };
 
 export class DeterministicMockEmbedder implements EmbedderPort {
   readonly dimensions: number;
+  readonly model: string;
   callCount = 0;
 
-  constructor(dimensions: number = 64) {
+  constructor(dimensions: number = 64, model: string = "mock-embedder") {
     this.dimensions = dimensions;
+    this.model = model;
   }
 
-  async embedBatch(texts: string[]): Promise<number[][]> {
+  async embedBatch(
+    texts: string[],
+    _purpose: "document" | "query" = "document"
+  ): Promise<number[][]> {
     this.callCount += 1;
     return texts.map((t) => this.encodeText(t));
   }
