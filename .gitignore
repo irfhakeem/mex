@@ -1,8 +1,6 @@
 # Design & planning reference docs (local dev only)
-PRD.md
-ARCHITECTURE.md
-PLAN.md
-AGENTS.md
+*.md
+!README.md
 docs/
 .vault/
 .superpowers/
